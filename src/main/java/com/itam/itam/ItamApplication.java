@@ -16,6 +16,6 @@ public class ItamApplication {
 	@GetMapping("/")
     public String home() {
         return "Spring Boot is working 🚀";
-       }
+    }
 
 }
