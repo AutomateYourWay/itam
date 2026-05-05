@@ -1,0 +1,4 @@
+#!/bin/sh
+echo "Formatting code with Spotless..."
+./mvnw spotless:apply --no-transfer-progress -q
+git add -u
