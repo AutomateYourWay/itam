@@ -9,27 +9,32 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+/** Converts application exceptions and validation errors into consistent API responses. */
 @RestControllerAdvice
 public class RestExceptionHandler {
 
+  /** Handles missing resources with a 404 response. */
   @ExceptionHandler(ResourceNotFoundException.class)
   ResponseEntity<ApiError> handleNotFound(ResourceNotFoundException ex) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .body(ApiError.of(404, "Not Found", ex.getMessage()));
   }
 
+  /** Handles uniqueness and business-rule conflicts with a 409 response. */
   @ExceptionHandler(ConflictException.class)
   ResponseEntity<ApiError> handleConflict(ConflictException ex) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(ApiError.of(409, "Conflict", ex.getMessage()));
   }
 
+  /** Handles requests that need a tenant but did not provide one. */
   @ExceptionHandler(TenantRequiredException.class)
   ResponseEntity<ApiError> handleTenantRequired(TenantRequiredException ex) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(ApiError.of(400, "Bad Request", ex.getMessage()));
   }
 
+  /** Handles Jakarta Bean Validation failures with field-level details. */
   @ExceptionHandler(MethodArgumentNotValidException.class)
   ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex) {
     Map<String, String> fields = new LinkedHashMap<>();

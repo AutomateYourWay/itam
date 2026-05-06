@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.MappedSuperclass;
 import java.util.UUID;
 
+/** Base entity for records that belong to exactly one tenant. */
 @MappedSuperclass
 public abstract class TenantScopedEntity extends BaseEntity {
 

@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/** Tenant-scoped person account that can receive assets and use the ITAM system. */
 @Entity(name = "AppUser")
 @Table(name = "users")
 public class User extends TenantScopedEntity {
@@ -61,6 +62,7 @@ public class User extends TenantScopedEntity {
 
   protected User() {}
 
+  /** Creates a user with required identity, access, credential, and lifecycle fields. */
   public User(
       UUID tenantId,
       String firstName,
@@ -154,6 +156,7 @@ public class User extends TenantScopedEntity {
     return description;
   }
 
+  /** Applies editable user profile, organizational, and credential fields. */
   public void update(
       String firstName,
       String lastName,

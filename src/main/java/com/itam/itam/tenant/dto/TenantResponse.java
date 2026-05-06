@@ -5,6 +5,7 @@ import com.itam.itam.tenant.TenantStatus;
 import java.time.Instant;
 import java.util.UUID;
 
+/** Response payload returned for tenant/company profile operations. */
 public record TenantResponse(
     UUID id,
     String name,
@@ -24,6 +25,7 @@ public record TenantResponse(
     Instant createdAt,
     Instant updatedAt) {
 
+  /** Maps a tenant entity into its API response shape. */
   public static TenantResponse from(Tenant tenant) {
     return new TenantResponse(
         tenant.getId(),

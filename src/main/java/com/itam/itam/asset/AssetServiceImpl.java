@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Default asset service implementation with tenant-scoped repository access. */
 @Service
 @Transactional(readOnly = true)
 public class AssetServiceImpl implements AssetService {
@@ -24,17 +25,20 @@ public class AssetServiceImpl implements AssetService {
   }
 
   @Override
+  /** Lists assets for the current tenant. */
   public List<AssetResponse> list() {
     return assetRepository.findAllScoped().stream().map(AssetResponse::from).toList();
   }
 
   @Override
+  /** Returns an asset from the current tenant or fails when it does not exist. */
   public AssetResponse get(UUID id) {
     return AssetResponse.from(findAsset(id));
   }
 
   @Override
   @Transactional
+  /** Creates an asset for the current tenant. */
   public AssetResponse create(AssetRequest request) {
     ensureAinAvailable(request.ain(), null);
     Asset asset =
@@ -45,6 +49,7 @@ public class AssetServiceImpl implements AssetService {
 
   @Override
   @Transactional
+  /** Updates an asset after enforcing tenant-scoped AIN uniqueness. */
   public AssetResponse update(UUID id, AssetRequest request) {
     Asset asset = findAsset(id);
     ensureAinAvailable(request.ain(), id);
@@ -54,16 +59,19 @@ public class AssetServiceImpl implements AssetService {
 
   @Override
   @Transactional
+  /** Deletes an asset from the current tenant scope. */
   public void delete(UUID id) {
     assetRepository.delete(findAsset(id));
   }
 
+  /** Loads a tenant-scoped asset or throws a consistent not-found exception. */
   private Asset findAsset(UUID id) {
     return assetRepository
         .findScopedById(id)
         .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + id));
   }
 
+  /** Enforces case-insensitive asset inventory number uniqueness within the current tenant. */
   private void ensureAinAvailable(String ain, UUID currentAssetId) {
     if (ain == null || ain.isBlank()) {
       return;
@@ -77,6 +85,7 @@ public class AssetServiceImpl implements AssetService {
     }
   }
 
+  /** Copies request fields into the asset aggregate. */
   private void apply(Asset asset, AssetRequest request) {
     asset.update(
         request.name(),

@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/** Response payload returned for user operations; password hashes are intentionally omitted. */
 public record UserResponse(
     UUID id,
     UUID tenantId,
@@ -31,6 +32,7 @@ public record UserResponse(
     Instant createdAt,
     Instant updatedAt) {
 
+  /** Maps a user entity into its public API response shape. */
   public static UserResponse from(User user) {
     return new UserResponse(
         user.getId(),

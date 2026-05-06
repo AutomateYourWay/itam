@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/** Tenant-scoped IT asset tracked in inventory and assignment workflows. */
 @Entity
 @Table(name = "assets")
 public class Asset extends TenantScopedEntity {
@@ -47,6 +48,7 @@ public class Asset extends TenantScopedEntity {
 
   protected Asset() {}
 
+  /** Creates an asset with the required tenant, name, and lifecycle status. */
   public Asset(UUID tenantId, String name, AssetStatus status) {
     setTenantId(tenantId);
     this.name = name;
@@ -109,6 +111,7 @@ public class Asset extends TenantScopedEntity {
     return vendorId;
   }
 
+  /** Applies editable asset inventory, assignment, finance, and reference fields. */
   public void update(
       String name,
       String seqsNum,

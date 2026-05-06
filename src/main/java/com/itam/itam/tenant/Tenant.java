@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
+/** Tenant and company profile record for an organization using the ITAM SaaS. */
 @Entity
 @Table(name = "tenants")
 public class Tenant extends BaseEntity {
@@ -45,6 +46,7 @@ public class Tenant extends BaseEntity {
 
   protected Tenant() {}
 
+  /** Creates a tenant with the required identity and lifecycle fields. */
   public Tenant(String name, String subdomain, String subscriptionId, TenantStatus status) {
     this.name = name;
     this.subdomain = subdomain;
@@ -108,6 +110,7 @@ public class Tenant extends BaseEntity {
     return description;
   }
 
+  /** Applies editable tenant and company profile fields. */
   public void update(
       String name,
       String subdomain,

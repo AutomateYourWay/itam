@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/users")
 @Tag(name = "Users", description = "Tenant-scoped user directory management.")
+/** REST API for tenant-scoped user directory operations. */
 public class UserController {
 
   private final UserService userService;
@@ -31,18 +32,21 @@ public class UserController {
 
   @GetMapping
   @Operation(summary = "List users")
+  /** Returns users for the current tenant. */
   public List<UserResponse> list() {
     return userService.list();
   }
 
   @GetMapping("/{id}")
   @Operation(summary = "Get a user")
+  /** Returns a user by UUID within the current tenant scope. */
   public UserResponse get(@PathVariable UUID id) {
     return userService.get(id);
   }
 
   @PostMapping
   @Operation(summary = "Create a user")
+  /** Creates a user in the current tenant. */
   public ResponseEntity<UserResponse> create(@Valid @RequestBody UserRequest request) {
     UserResponse response = userService.create(request);
     return ResponseEntity.created(URI.create("/api/users/" + response.id())).body(response);
@@ -50,12 +54,14 @@ public class UserController {
 
   @PutMapping("/{id}")
   @Operation(summary = "Update a user")
+  /** Replaces editable user fields within the current tenant scope. */
   public UserResponse update(@PathVariable UUID id, @Valid @RequestBody UserRequest request) {
     return userService.update(id, request);
   }
 
   @DeleteMapping("/{id}")
   @Operation(summary = "Delete a user")
+  /** Deletes a user from the current tenant scope. */
   public ResponseEntity<Void> delete(@PathVariable UUID id) {
     userService.delete(id);
     return ResponseEntity.noContent().build();

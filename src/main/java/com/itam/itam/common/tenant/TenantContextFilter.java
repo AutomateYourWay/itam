@@ -9,11 +9,13 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/** Reads the tenant header and stores it in {@link TenantContext} for the request lifetime. */
 @Component
 public class TenantContextFilter extends OncePerRequestFilter {
 
   public static final String TENANT_HEADER = "X-Tenant-Id";
 
+  /** Captures and validates the tenant header before controller logic runs. */
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)

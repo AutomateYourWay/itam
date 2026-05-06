@@ -14,11 +14,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.HandlerMethod;
 
+/** Configures generated OpenAPI metadata and tenant header documentation. */
 @Configuration
 public class OpenApiConfig {
 
   private static final String TENANT_HEADER = "X-Tenant-Id";
 
+  /** Defines API-level metadata shown in Swagger UI and exported OpenAPI specs. */
   @Bean
   OpenAPI itamOpenApi() {
     return new OpenAPI()
@@ -40,6 +42,7 @@ public class OpenApiConfig {
                         .description("Tenant UUID for tenant-scoped endpoints.")));
   }
 
+  /** Adds the tenant header parameter to tenant-scoped controller operations. */
   @Bean
   OperationCustomizer tenantHeaderCustomizer() {
     return (Operation operation, HandlerMethod handlerMethod) -> {

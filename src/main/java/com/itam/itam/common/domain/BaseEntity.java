@@ -9,6 +9,7 @@ import jakarta.persistence.PreUpdate;
 import java.time.Instant;
 import java.util.UUID;
 
+/** Base JPA entity with a generated UUID primary key and audit timestamps. */
 @MappedSuperclass
 public abstract class BaseEntity {
 
@@ -32,6 +33,7 @@ public abstract class BaseEntity {
     return updatedAt;
   }
 
+  /** Sets creation and update timestamps before a row is inserted. */
   @PrePersist
   void prePersist() {
     Instant now = Instant.now();
@@ -39,6 +41,7 @@ public abstract class BaseEntity {
     updatedAt = now;
   }
 
+  /** Refreshes the update timestamp before a row is updated. */
   @PreUpdate
   void preUpdate() {
     updatedAt = Instant.now();

@@ -7,8 +7,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Persistence access for tenant-scoped users. */
 public interface UserRepository extends JpaRepository<User, UUID> {
 
+  /** Lists users in the current tenant scope. */
   @Query(
       """
       select appUser
@@ -18,6 +20,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
       """)
   List<User> findAllScoped();
 
+  /** Finds a user by UUID in the current tenant scope. */
   @Query(
       """
       select appUser
@@ -27,6 +30,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
       """)
   Optional<User> findScopedById(@Param("id") UUID id);
 
+  /** Checks whether an email already exists in the current tenant scope. */
   @Query(
       """
       select count(appUser) > 0
@@ -36,6 +40,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
       """)
   boolean existsScopedByEmailIgnoreCase(@Param("email") String email);
 
+  /** Checks whether an email exists on another user in the current tenant scope. */
   @Query(
       """
       select count(appUser) > 0

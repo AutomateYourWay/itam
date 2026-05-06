@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/** Response payload returned for asset inventory operations. */
 public record AssetResponse(
     UUID id,
     UUID tenantId,
@@ -27,6 +28,7 @@ public record AssetResponse(
     Instant createdAt,
     Instant updatedAt) {
 
+  /** Maps an asset entity into its API response shape. */
   public static AssetResponse from(Asset asset) {
     return new AssetResponse(
         asset.getId(),

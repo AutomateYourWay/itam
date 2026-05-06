@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/** Request payload for creating or updating a tenant-scoped asset. */
 public record AssetRequest(
     @NotBlank @Size(max = 180) String name,
     @Size(max = 120) String seqsNum,

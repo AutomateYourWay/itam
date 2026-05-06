@@ -7,8 +7,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Persistence access for tenant-scoped assets. */
 public interface AssetRepository extends JpaRepository<Asset, UUID> {
 
+  /** Lists assets in the current tenant scope. */
   @Query(
       """
       select asset
@@ -18,6 +20,7 @@ public interface AssetRepository extends JpaRepository<Asset, UUID> {
       """)
   List<Asset> findAllScoped();
 
+  /** Finds an asset by UUID in the current tenant scope. */
   @Query(
       """
       select asset
@@ -27,6 +30,7 @@ public interface AssetRepository extends JpaRepository<Asset, UUID> {
       """)
   Optional<Asset> findScopedById(@Param("id") UUID id);
 
+  /** Checks whether an asset inventory number already exists in the current tenant scope. */
   @Query(
       """
       select count(asset) > 0
@@ -36,6 +40,7 @@ public interface AssetRepository extends JpaRepository<Asset, UUID> {
       """)
   boolean existsScopedByAinIgnoreCase(@Param("ain") String ain);
 
+  /** Checks whether an asset inventory number exists on another asset in the current tenant. */
   @Query(
       """
       select count(asset) > 0
