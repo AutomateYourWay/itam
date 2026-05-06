@@ -9,7 +9,7 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.util.UUID;
 
-@Entity
+@Entity(name = "AppUser")
 @Table(name = "users")
 public class User extends TenantScopedEntity {
 

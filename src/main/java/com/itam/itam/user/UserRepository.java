@@ -4,14 +4,45 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
 
-  List<User> findAllByTenantIdOrderByLastNameAscFirstNameAsc(UUID tenantId);
+  @Query(
+      """
+      select appUser
+      from AppUser appUser
+      where appUser.tenantId = ?#{@currentTenantProvider.requireTenantId()}
+      order by appUser.lastName asc, appUser.firstName asc
+      """)
+  List<User> findAllScoped();
 
-  Optional<User> findByIdAndTenantId(UUID id, UUID tenantId);
+  @Query(
+      """
+      select appUser
+      from AppUser appUser
+      where appUser.id = :id
+        and appUser.tenantId = ?#{@currentTenantProvider.requireTenantId()}
+      """)
+  Optional<User> findScopedById(@Param("id") UUID id);
 
-  boolean existsByTenantIdAndEmailIgnoreCase(UUID tenantId, String email);
+  @Query(
+      """
+      select count(appUser) > 0
+      from AppUser appUser
+      where appUser.tenantId = ?#{@currentTenantProvider.requireTenantId()}
+        and lower(appUser.email) = lower(:email)
+      """)
+  boolean existsScopedByEmailIgnoreCase(@Param("email") String email);
 
-  boolean existsByTenantIdAndEmailIgnoreCaseAndIdNot(UUID tenantId, String email, UUID id);
+  @Query(
+      """
+      select count(appUser) > 0
+      from AppUser appUser
+      where appUser.tenantId = ?#{@currentTenantProvider.requireTenantId()}
+        and lower(appUser.email) = lower(:email)
+        and appUser.id <> :id
+      """)
+  boolean existsScopedByEmailIgnoreCaseAndIdNot(@Param("email") String email, @Param("id") UUID id);
 }
