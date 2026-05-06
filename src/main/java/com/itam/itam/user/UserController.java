@@ -2,6 +2,8 @@ package com.itam.itam.user;
 
 import com.itam.itam.user.dto.UserRequest;
 import com.itam.itam.user.dto.UserResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/users")
+@Tag(name = "Users", description = "Tenant-scoped user directory management.")
 public class UserController {
 
   private final UserService userService;
@@ -27,27 +30,32 @@ public class UserController {
   }
 
   @GetMapping
+  @Operation(summary = "List users")
   public List<UserResponse> list() {
     return userService.list();
   }
 
   @GetMapping("/{id}")
+  @Operation(summary = "Get a user")
   public UserResponse get(@PathVariable UUID id) {
     return userService.get(id);
   }
 
   @PostMapping
+  @Operation(summary = "Create a user")
   public ResponseEntity<UserResponse> create(@Valid @RequestBody UserRequest request) {
     UserResponse response = userService.create(request);
     return ResponseEntity.created(URI.create("/api/users/" + response.id())).body(response);
   }
 
   @PutMapping("/{id}")
+  @Operation(summary = "Update a user")
   public UserResponse update(@PathVariable UUID id, @Valid @RequestBody UserRequest request) {
     return userService.update(id, request);
   }
 
   @DeleteMapping("/{id}")
+  @Operation(summary = "Delete a user")
   public ResponseEntity<Void> delete(@PathVariable UUID id) {
     userService.delete(id);
     return ResponseEntity.noContent().build();

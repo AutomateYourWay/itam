@@ -2,6 +2,8 @@ package com.itam.itam.asset;
 
 import com.itam.itam.asset.dto.AssetRequest;
 import com.itam.itam.asset.dto.AssetResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/assets")
+@Tag(name = "Assets", description = "Tenant-scoped IT asset inventory management.")
 public class AssetController {
 
   private final AssetService assetService;
@@ -27,27 +30,32 @@ public class AssetController {
   }
 
   @GetMapping
+  @Operation(summary = "List assets")
   public List<AssetResponse> list() {
     return assetService.list();
   }
 
   @GetMapping("/{id}")
+  @Operation(summary = "Get an asset")
   public AssetResponse get(@PathVariable UUID id) {
     return assetService.get(id);
   }
 
   @PostMapping
+  @Operation(summary = "Create an asset")
   public ResponseEntity<AssetResponse> create(@Valid @RequestBody AssetRequest request) {
     AssetResponse response = assetService.create(request);
     return ResponseEntity.created(URI.create("/api/assets/" + response.id())).body(response);
   }
 
   @PutMapping("/{id}")
+  @Operation(summary = "Update an asset")
   public AssetResponse update(@PathVariable UUID id, @Valid @RequestBody AssetRequest request) {
     return assetService.update(id, request);
   }
 
   @DeleteMapping("/{id}")
+  @Operation(summary = "Delete an asset")
   public ResponseEntity<Void> delete(@PathVariable UUID id) {
     assetService.delete(id);
     return ResponseEntity.noContent().build();
