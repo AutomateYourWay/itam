@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: itam
+      POSTGRES_USER: itam
+      POSTGRES_PASSWORD: itam
+    ports:
+      - "5432:5432"
+    volumes:
+      - itam-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  itam-postgres-data:
