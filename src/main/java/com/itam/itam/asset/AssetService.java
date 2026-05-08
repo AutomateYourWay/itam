@@ -1,0 +1,25 @@
+package com.itam.itam.asset;
+
+import com.itam.itam.asset.dto.AssetRequest;
+import com.itam.itam.asset.dto.AssetResponse;
+import java.util.List;
+import java.util.UUID;
+
+/** Service contract for tenant-scoped asset inventory use cases. */
+public interface AssetService {
+
+  /** Lists assets in the current tenant. */
+  List<AssetResponse> list();
+
+  /** Returns an asset from the current tenant by UUID. */
+  AssetResponse get(UUID id);
+
+  /** Creates an asset in the current tenant. */
+  AssetResponse create(AssetRequest request);
+
+  /** Updates an asset in the current tenant. */
+  AssetResponse update(UUID id, AssetRequest request);
+
+  /** Deletes an asset from the current tenant. */
+  void delete(UUID id);
+}

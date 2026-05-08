@@ -1,0 +1,243 @@
+# ITAM API Documentation
+
+Base URL:
+
+```text
+http://localhost:8080/api
+```
+
+Generated API docs:
+
+```text
+Swagger UI: http://localhost:8080/api/swagger-ui.html
+OpenAPI JSON: http://localhost:8080/api/v3/api-docs
+OpenAPI YAML: http://localhost:8080/api/v3/api-docs.yaml
+```
+
+Tenant-scoped endpoints require:
+
+```text
+X-Tenant-Id: <tenant UUID>
+```
+
+## Tenants
+
+Tenants are also the company profile record.
+
+### List Tenants
+
+```http
+GET /tenants
+```
+
+### Get Tenant
+
+```http
+GET /tenants/{id}
+```
+
+### Create Tenant
+
+```http
+POST /tenants
+Content-Type: application/json
+```
+
+```json
+{
+  "name": "Acme Inc",
+  "subdomain": "acme",
+  "subscriptionId": "sub_001",
+  "legalName": "Acme Incorporated",
+  "registrationNumber": "REG-001",
+  "email": "admin@acme.test",
+  "phoneNumber": "+1-555-0100",
+  "website": "https://acme.test",
+  "city": "Austin",
+  "state": "TX",
+  "zipcode": "78701",
+  "country": "US",
+  "status": "ACTIVE",
+  "description": "Primary tenant"
+}
+```
+
+### Update Tenant
+
+```http
+PUT /tenants/{id}
+Content-Type: application/json
+```
+
+Uses the same body as create.
+
+### Delete Tenant
+
+```http
+DELETE /tenants/{id}
+```
+
+## Users
+
+Users are tenant-scoped. Passwords are accepted in requests and stored as BCrypt hashes.
+
+Valid roles:
+
+```text
+ADMIN, MANAGER, EMPLOYEE
+```
+
+Valid statuses:
+
+```text
+ACTIVE, INACTIVE, OFFBOARDED
+```
+
+### List Users
+
+```http
+GET /users
+X-Tenant-Id: <tenant UUID>
+```
+
+### Get User
+
+```http
+GET /users/{id}
+X-Tenant-Id: <tenant UUID>
+```
+
+### Create User
+
+```http
+POST /users
+Content-Type: application/json
+X-Tenant-Id: <tenant UUID>
+```
+
+```json
+{
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "identificationNumber": "EMP-001",
+  "email": "jane@acme.test",
+  "role": "ADMIN",
+  "location": "Austin HQ",
+  "phoneNumber": "+1-555-0101",
+  "password": "secret123",
+  "city": "Austin",
+  "state": "TX",
+  "zipcode": "78701",
+  "country": "US",
+  "status": "ACTIVE",
+  "department": "IT",
+  "teamId": null,
+  "managerId": null,
+  "timeZone": "America/Chicago",
+  "offboardingDate": null,
+  "description": "IT administrator"
+}
+```
+
+### Update User
+
+```http
+PUT /users/{id}
+Content-Type: application/json
+X-Tenant-Id: <tenant UUID>
+```
+
+Uses the same body as create.
+
+### Delete User
+
+```http
+DELETE /users/{id}
+X-Tenant-Id: <tenant UUID>
+```
+
+## Assets
+
+Assets are tenant-scoped.
+
+Valid statuses:
+
+```text
+AVAILABLE, ASSIGNED, RESERVED, REPAIR, RETIRED
+```
+
+Some UUID columns such as `locationId`, `vendorId`, and `reservationId` are intentionally nullable placeholders until those modules exist.
+
+### List Assets
+
+```http
+GET /assets
+X-Tenant-Id: <tenant UUID>
+```
+
+### Get Asset
+
+```http
+GET /assets/{id}
+X-Tenant-Id: <tenant UUID>
+```
+
+### Create Asset
+
+```http
+POST /assets
+Content-Type: application/json
+X-Tenant-Id: <tenant UUID>
+```
+
+```json
+{
+  "name": "MacBook Pro 14",
+  "seqsNum": "SEQ-001",
+  "locationId": null,
+  "assignedToId": null,
+  "reservationId": null,
+  "status": "AVAILABLE",
+  "ain": "ASSET-001",
+  "description": "Laptop for engineering",
+  "manufacturer": "Apple",
+  "biosSerialNumber": "C02EXAMPLE",
+  "purchasePrice": 2499.00,
+  "salvageValue": 700.00,
+  "purchasedOn": "2026-05-06",
+  "vendorId": null
+}
+```
+
+### Update Asset
+
+```http
+PUT /assets/{id}
+Content-Type: application/json
+X-Tenant-Id: <tenant UUID>
+```
+
+Uses the same body as create.
+
+### Delete Asset
+
+```http
+DELETE /assets/{id}
+X-Tenant-Id: <tenant UUID>
+```
+
+## Error Shape
+
+Errors return:
+
+```json
+{
+  "timestamp": "2026-05-06T18:00:00Z",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Validation failed",
+  "fields": {
+    "email": "must be a well-formed email address"
+  }
+}
+```
