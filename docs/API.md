@@ -236,6 +236,15 @@ X-Tenant-Id: <tenant UUID>
 }
 ```
 
+### Check In Asset
+
+Checks in an asset when its current status is `CHECKED_OUT`. The asset is returned to `AVAILABLE`, and checkout fields are cleared.
+
+```http
+POST /assets/{id}/checkin
+X-Tenant-Id: <tenant UUID>
+```
+
 ### Delete Asset
 
 ```http

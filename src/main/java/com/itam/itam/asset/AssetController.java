@@ -68,6 +68,13 @@ public class AssetController {
     return assetService.checkout(id, request);
   }
 
+  /** Checks in a checked-out asset and returns it to available inventory. */
+  @PostMapping("/{id}/checkin")
+  @Operation(summary = "Check in an asset")
+  public AssetResponse checkin(@PathVariable UUID id) {
+    return assetService.checkin(id);
+  }
+
   /** Deletes an asset from the current tenant scope. */
   @DeleteMapping("/{id}")
   @Operation(summary = "Delete an asset")

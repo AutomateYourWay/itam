@@ -21,4 +21,12 @@ final class AssetStateMachine {
               + ". Expected AVAILABLE or RESERVED");
     }
   }
+
+  /** Ensures an asset can move from checked-out state back into available inventory. */
+  static void requireCanCheckin(AssetStatus currentStatus) {
+    if (currentStatus != AssetStatus.CHECKED_OUT) {
+      throw new ConflictException(
+          "Asset cannot be checked in from status " + currentStatus + ". Expected CHECKED_OUT");
+    }
+  }
 }

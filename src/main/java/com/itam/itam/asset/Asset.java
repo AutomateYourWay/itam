@@ -154,4 +154,13 @@ public class Asset extends TenantScopedEntity {
     this.checkoutUntil = checkoutUntil;
     this.status = AssetStatus.CHECKED_OUT;
   }
+
+  /** Returns this asset to available inventory and clears checkout metadata. */
+  public void checkin() {
+    AssetStateMachine.requireCanCheckin(status);
+    checkedOutToId = null;
+    checkoutFrom = null;
+    checkoutUntil = null;
+    status = AssetStatus.AVAILABLE;
+  }
 }

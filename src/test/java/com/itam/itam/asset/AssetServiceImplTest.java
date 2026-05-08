@@ -93,6 +93,32 @@ class AssetServiceImplTest {
   }
 
   @Test
+  void checkinClearsCheckoutDetailsAndMovesAssetToAvailable() {
+    UUID assetId = UUID.randomUUID();
+    Asset asset = new Asset(UUID.randomUUID(), "Laptop", AssetStatus.AVAILABLE);
+    asset.checkout(UUID.randomUUID(), now, now.plusSeconds(60));
+    when(assetRepository.findScopedById(assetId)).thenReturn(Optional.of(asset));
+
+    AssetResponse response = assetService.checkin(assetId);
+
+    assertThat(response.status()).isEqualTo(AssetStatus.AVAILABLE);
+    assertThat(response.checkedOutToId()).isNull();
+    assertThat(response.checkoutFrom()).isNull();
+    assertThat(response.checkoutUntil()).isNull();
+  }
+
+  @Test
+  void checkinRejectsAssetsThatAreNotCheckedOut() {
+    UUID assetId = UUID.randomUUID();
+    Asset asset = new Asset(UUID.randomUUID(), "Laptop", AssetStatus.AVAILABLE);
+    when(assetRepository.findScopedById(assetId)).thenReturn(Optional.of(asset));
+
+    assertThatThrownBy(() -> assetService.checkin(assetId))
+        .isInstanceOf(ConflictException.class)
+        .hasMessageContaining("Asset cannot be checked in");
+  }
+
+  @Test
   void createRejectsCheckedOutStatus() {
     assertThatThrownBy(() -> assetService.create(assetRequest(AssetStatus.CHECKED_OUT)))
         .isInstanceOf(BadRequestException.class)

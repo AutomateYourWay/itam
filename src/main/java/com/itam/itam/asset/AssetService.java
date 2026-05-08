@@ -26,4 +26,7 @@ public interface AssetService {
 
   /** Checks out an available or reserved asset to a user. */
   AssetResponse checkout(UUID id, AssetCheckoutRequest request);
+
+  /** Checks in a checked-out asset and returns it to available inventory. */
+  AssetResponse checkin(UUID id);
 }

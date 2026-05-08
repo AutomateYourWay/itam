@@ -96,6 +96,15 @@ public class AssetServiceImpl implements AssetService {
     return AssetResponse.from(asset);
   }
 
+  /** Checks in a checked-out asset and clears checkout metadata. */
+  @Override
+  @Transactional
+  public AssetResponse checkin(UUID id) {
+    Asset asset = findAsset(id);
+    asset.checkin();
+    return AssetResponse.from(asset);
+  }
+
   /** Loads a tenant-scoped asset or throws a consistent not-found exception. */
   private Asset findAsset(UUID id) {
     return assetRepository
