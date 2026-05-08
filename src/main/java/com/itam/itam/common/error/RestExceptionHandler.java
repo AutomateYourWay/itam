@@ -27,6 +27,13 @@ public class RestExceptionHandler {
         .body(ApiError.of(409, "Conflict", ex.getMessage()));
   }
 
+  /** Handles invalid request input that is not covered by bean validation. */
+  @ExceptionHandler(BadRequestException.class)
+  ResponseEntity<ApiError> handleBadRequest(BadRequestException ex) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ApiError.of(400, "Bad Request", ex.getMessage()));
+  }
+
   /** Handles requests that need a tenant but did not provide one. */
   @ExceptionHandler(TenantRequiredException.class)
   ResponseEntity<ApiError> handleTenantRequired(TenantRequiredException ex) {

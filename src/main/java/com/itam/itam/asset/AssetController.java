@@ -1,5 +1,6 @@
 package com.itam.itam.asset;
 
+import com.itam.itam.asset.dto.AssetCheckoutRequest;
 import com.itam.itam.asset.dto.AssetRequest;
 import com.itam.itam.asset.dto.AssetResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,10 +19,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** REST API for tenant-scoped asset inventory operations. */
 @RestController
 @RequestMapping("/assets")
 @Tag(name = "Assets", description = "Tenant-scoped IT asset inventory management.")
-/** REST API for tenant-scoped asset inventory operations. */
 public class AssetController {
 
   private final AssetService assetService;
@@ -30,38 +31,46 @@ public class AssetController {
     this.assetService = assetService;
   }
 
+  /** Returns assets for the current tenant. */
   @GetMapping
   @Operation(summary = "List assets")
-  /** Returns assets for the current tenant. */
   public List<AssetResponse> list() {
     return assetService.list();
   }
 
+  /** Returns an asset by UUID within the current tenant scope. */
   @GetMapping("/{id}")
   @Operation(summary = "Get an asset")
-  /** Returns an asset by UUID within the current tenant scope. */
   public AssetResponse get(@PathVariable UUID id) {
     return assetService.get(id);
   }
 
+  /** Creates an asset in the current tenant. */
   @PostMapping
   @Operation(summary = "Create an asset")
-  /** Creates an asset in the current tenant. */
   public ResponseEntity<AssetResponse> create(@Valid @RequestBody AssetRequest request) {
     AssetResponse response = assetService.create(request);
     return ResponseEntity.created(URI.create("/api/assets/" + response.id())).body(response);
   }
 
+  /** Replaces editable asset fields within the current tenant scope. */
   @PutMapping("/{id}")
   @Operation(summary = "Update an asset")
-  /** Replaces editable asset fields within the current tenant scope. */
   public AssetResponse update(@PathVariable UUID id, @Valid @RequestBody AssetRequest request) {
     return assetService.update(id, request);
   }
 
+  /** Checks out an available or reserved asset to a user for a time window. */
+  @PostMapping("/{id}/checkout")
+  @Operation(summary = "Check out an asset")
+  public AssetResponse checkout(
+      @PathVariable UUID id, @Valid @RequestBody AssetCheckoutRequest request) {
+    return assetService.checkout(id, request);
+  }
+
+  /** Deletes an asset from the current tenant scope. */
   @DeleteMapping("/{id}")
   @Operation(summary = "Delete an asset")
-  /** Deletes an asset from the current tenant scope. */
   public ResponseEntity<Void> delete(@PathVariable UUID id) {
     assetService.delete(id);
     return ResponseEntity.noContent().build();

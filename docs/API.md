@@ -163,10 +163,10 @@ Assets are tenant-scoped.
 Valid statuses:
 
 ```text
-AVAILABLE, ASSIGNED, RESERVED, REPAIR, RETIRED
+AVAILABLE, CHECKED_OUT, RESERVED, REPAIR, RETIRED
 ```
 
-Some UUID columns such as `locationId`, `vendorId`, and `reservationId` are intentionally nullable placeholders until those modules exist.
+Some UUID columns such as `locationId` and `vendorId` are intentionally nullable placeholders until those modules exist.
 
 ### List Assets
 
@@ -195,8 +195,6 @@ X-Tenant-Id: <tenant UUID>
   "name": "MacBook Pro 14",
   "seqsNum": "SEQ-001",
   "locationId": null,
-  "assignedToId": null,
-  "reservationId": null,
   "status": "AVAILABLE",
   "ain": "ASSET-001",
   "description": "Laptop for engineering",
@@ -218,6 +216,25 @@ X-Tenant-Id: <tenant UUID>
 ```
 
 Uses the same body as create.
+
+### Check Out Asset
+
+Checks out an asset when its current status is `AVAILABLE` or `RESERVED`.
+If `checkoutFrom` is omitted, the current date/time is used. If `checkoutUntil` is omitted, seven days from the current date/time is used.
+
+```http
+POST /assets/{id}/checkout
+Content-Type: application/json
+X-Tenant-Id: <tenant UUID>
+```
+
+```json
+{
+  "checkedOutToId": "00000000-0000-0000-0000-000000000001",
+  "checkoutFrom": "2026-05-08T10:00:00Z",
+  "checkoutUntil": "2026-05-15T10:00:00Z"
+}
+```
 
 ### Delete Asset
 
