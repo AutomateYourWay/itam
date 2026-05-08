@@ -1,5 +1,25 @@
 # ITAM Spring Boot Project — Setup Guide (A to Z)
 
+## NOTE: NEVER MERGE THE PR UNLESS EVERYTHING IS GREEN
+#### RUN 
+`./mvnw clean verify`
+
+`./mvnw test`
+
+AND IF EVERYTHING IS GREEN, ONLY THEN MERGE YOUR PR. ALSO, AFTER MERGING, VERIFY THE SAME COMMANDS ON MAIN BRANCH
+
+## Quick Reference
+
+| Task | Command |
+|---|---|
+| Build | `mvn clean compile` |
+| Run | `mvn spring-boot:run` |
+| Package | `mvn clean package -DskipTests` |
+| Run JAR | `java -jar target/itam-0.0.1-SNAPSHOT.jar` |
+| Test | `mvn test` |
+| Check port | `lsof -i :8080` |
+| Server URL | `http://localhost:8080` |
+
 ## Overview
 
 | Property | Value |
@@ -296,15 +316,3 @@ mvn spring-boot:run --debug
 ```
 
 ---
-
-## Quick Reference
-
-| Task | Command |
-|---|---|
-| Build | `mvn clean compile` |
-| Run | `mvn spring-boot:run` |
-| Package | `mvn clean package -DskipTests` |
-| Run JAR | `java -jar target/itam-0.0.1-SNAPSHOT.jar` |
-| Test | `mvn test` |
-| Check port | `lsof -i :8080` |
-| Server URL | `http://localhost:8080` |
