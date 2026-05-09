@@ -1,12 +1,18 @@
 package com.itam.itam.asset;
 
+import com.itam.itam.asset.dto.AssetCheckoutRequest;
 import com.itam.itam.asset.dto.AssetRequest;
 import com.itam.itam.asset.dto.AssetResponse;
+import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
 import com.itam.itam.common.tenant.CurrentTenantProvider;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,29 +23,38 @@ public class AssetServiceImpl implements AssetService {
 
   private final AssetRepository assetRepository;
   private final CurrentTenantProvider currentTenantProvider;
+  private final Clock clock;
 
+  @Autowired
   public AssetServiceImpl(
       AssetRepository assetRepository, CurrentTenantProvider currentTenantProvider) {
-    this.assetRepository = assetRepository;
-    this.currentTenantProvider = currentTenantProvider;
+    this(assetRepository, currentTenantProvider, Clock.systemUTC());
   }
 
-  @Override
+  AssetServiceImpl(
+      AssetRepository assetRepository, CurrentTenantProvider currentTenantProvider, Clock clock) {
+    this.assetRepository = assetRepository;
+    this.currentTenantProvider = currentTenantProvider;
+    this.clock = clock;
+  }
+
   /** Lists assets for the current tenant. */
+  @Override
   public List<AssetResponse> list() {
     return assetRepository.findAllScoped().stream().map(AssetResponse::from).toList();
   }
 
-  @Override
   /** Returns an asset from the current tenant or fails when it does not exist. */
+  @Override
   public AssetResponse get(UUID id) {
     return AssetResponse.from(findAsset(id));
   }
 
+  /** Creates an asset for the current tenant. */
   @Override
   @Transactional
-  /** Creates an asset for the current tenant. */
   public AssetResponse create(AssetRequest request) {
+    ensureCreateStatusAllowed(request.status());
     ensureAinAvailable(request.ain(), null);
     Asset asset =
         new Asset(currentTenantProvider.requireTenantId(), request.name(), request.status());
@@ -47,21 +62,47 @@ public class AssetServiceImpl implements AssetService {
     return AssetResponse.from(assetRepository.save(asset));
   }
 
+  /** Updates an asset after enforcing tenant-scoped AIN uniqueness. */
   @Override
   @Transactional
-  /** Updates an asset after enforcing tenant-scoped AIN uniqueness. */
   public AssetResponse update(UUID id, AssetRequest request) {
     Asset asset = findAsset(id);
     ensureAinAvailable(request.ain(), id);
+    ensureGenericStatusUpdateAllowed(asset, request.status());
     apply(asset, request);
     return AssetResponse.from(asset);
   }
 
+  /** Deletes an asset from the current tenant scope. */
   @Override
   @Transactional
-  /** Deletes an asset from the current tenant scope. */
   public void delete(UUID id) {
     assetRepository.delete(findAsset(id));
+  }
+
+  /** Checks out an asset using defaults for missing checkout dates. */
+  @Override
+  @Transactional
+  public AssetResponse checkout(UUID id, AssetCheckoutRequest request) {
+    Asset asset = findAsset(id);
+    Instant now = Instant.now(clock);
+    Instant checkoutFrom = request.checkoutFrom() == null ? now : request.checkoutFrom();
+    Instant checkoutUntil =
+        request.checkoutUntil() == null ? now.plus(Duration.ofDays(7)) : request.checkoutUntil();
+    if (!checkoutUntil.isAfter(checkoutFrom)) {
+      throw new BadRequestException("checkoutUntil must be after checkoutFrom");
+    }
+    asset.checkout(request.checkedOutToId(), checkoutFrom, checkoutUntil);
+    return AssetResponse.from(asset);
+  }
+
+  /** Checks in a checked-out asset and clears checkout metadata. */
+  @Override
+  @Transactional
+  public AssetResponse checkin(UUID id) {
+    Asset asset = findAsset(id);
+    asset.checkin();
+    return AssetResponse.from(asset);
   }
 
   /** Loads a tenant-scoped asset or throws a consistent not-found exception. */
@@ -85,14 +126,29 @@ public class AssetServiceImpl implements AssetService {
     }
   }
 
+  /** Prevents bypassing checkout lifecycle rules through create requests. */
+  private void ensureCreateStatusAllowed(AssetStatus requestedStatus) {
+    if (requestedStatus == AssetStatus.CHECKED_OUT) {
+      throw new BadRequestException("Use the checkout endpoint to set an asset to CHECKED_OUT");
+    }
+  }
+
+  /** Prevents bypassing checkout lifecycle rules through general asset updates. */
+  private void ensureGenericStatusUpdateAllowed(Asset asset, AssetStatus requestedStatus) {
+    boolean touchesCheckedOutState =
+        asset.getStatus() == AssetStatus.CHECKED_OUT || requestedStatus == AssetStatus.CHECKED_OUT;
+    boolean changesStatus = asset.getStatus() != requestedStatus;
+    if (touchesCheckedOutState && changesStatus) {
+      throw new ConflictException("Use a lifecycle endpoint to change CHECKED_OUT asset status");
+    }
+  }
+
   /** Copies request fields into the asset aggregate. */
   private void apply(Asset asset, AssetRequest request) {
     asset.update(
         request.name(),
         request.seqsNum(),
         request.locationId(),
-        request.assignedToId(),
-        request.reservationId(),
         request.status(),
         request.ain(),
         request.description(),

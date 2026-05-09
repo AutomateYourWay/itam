@@ -51,8 +51,6 @@ CREATE TABLE assets (
     name VARCHAR(180) NOT NULL,
     seqs_num VARCHAR(120),
     location_id UUID,
-    assigned_to_id UUID,
-    reservation_id UUID,
     status VARCHAR(40) NOT NULL,
     ain VARCHAR(120),
     description VARCHAR(2000),
@@ -72,4 +70,3 @@ CREATE UNIQUE INDEX uk_users_tenant_email_ci ON users (tenant_id, LOWER(email));
 CREATE UNIQUE INDEX uk_assets_tenant_ain_ci ON assets (tenant_id, LOWER(ain));
 CREATE INDEX idx_users_tenant_id ON users (tenant_id);
 CREATE INDEX idx_assets_tenant_id ON assets (tenant_id);
-CREATE INDEX idx_assets_assigned_to_id ON assets (assigned_to_id);

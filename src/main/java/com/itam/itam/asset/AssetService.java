@@ -1,5 +1,6 @@
 package com.itam.itam.asset;
 
+import com.itam.itam.asset.dto.AssetCheckoutRequest;
 import com.itam.itam.asset.dto.AssetRequest;
 import com.itam.itam.asset.dto.AssetResponse;
 import java.util.List;
@@ -22,4 +23,10 @@ public interface AssetService {
 
   /** Deletes an asset from the current tenant. */
   void delete(UUID id);
+
+  /** Checks out an available or reserved asset to a user. */
+  AssetResponse checkout(UUID id, AssetCheckoutRequest request);
+
+  /** Checks in a checked-out asset and returns it to available inventory. */
+  AssetResponse checkin(UUID id);
 }

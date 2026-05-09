@@ -14,8 +14,6 @@ public record AssetRequest(
     @NotBlank @Size(max = 180) String name,
     @Size(max = 120) String seqsNum,
     UUID locationId,
-    UUID assignedToId,
-    UUID reservationId,
     @NotNull AssetStatus status,
     @Size(max = 120) String ain,
     @Size(max = 2000) String description,

@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -22,9 +23,11 @@ public class Asset extends TenantScopedEntity {
 
   private UUID locationId;
 
-  private UUID assignedToId;
+  private UUID checkedOutToId;
 
-  private UUID reservationId;
+  private Instant checkoutFrom;
+
+  private Instant checkoutUntil;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false)
@@ -67,12 +70,16 @@ public class Asset extends TenantScopedEntity {
     return locationId;
   }
 
-  public UUID getAssignedToId() {
-    return assignedToId;
+  public UUID getCheckedOutToId() {
+    return checkedOutToId;
   }
 
-  public UUID getReservationId() {
-    return reservationId;
+  public Instant getCheckoutFrom() {
+    return checkoutFrom;
+  }
+
+  public Instant getCheckoutUntil() {
+    return checkoutUntil;
   }
 
   public AssetStatus getStatus() {
@@ -116,8 +123,6 @@ public class Asset extends TenantScopedEntity {
       String name,
       String seqsNum,
       UUID locationId,
-      UUID assignedToId,
-      UUID reservationId,
       AssetStatus status,
       String ain,
       String description,
@@ -130,8 +135,6 @@ public class Asset extends TenantScopedEntity {
     this.name = name;
     this.seqsNum = seqsNum;
     this.locationId = locationId;
-    this.assignedToId = assignedToId;
-    this.reservationId = reservationId;
     this.status = status;
     this.ain = ain;
     this.description = description;
@@ -141,5 +144,23 @@ public class Asset extends TenantScopedEntity {
     this.salvageValue = salvageValue;
     this.purchasedOn = purchasedOn;
     this.vendorId = vendorId;
+  }
+
+  /** Moves this asset into checked-out state with the supplied recipient and checkout window. */
+  public void checkout(UUID checkedOutToId, Instant checkoutFrom, Instant checkoutUntil) {
+    AssetStateMachine.requireCanCheckout(status);
+    this.checkedOutToId = checkedOutToId;
+    this.checkoutFrom = checkoutFrom;
+    this.checkoutUntil = checkoutUntil;
+    this.status = AssetStatus.CHECKED_OUT;
+  }
+
+  /** Returns this asset to available inventory and clears checkout metadata. */
+  public void checkin() {
+    AssetStateMachine.requireCanCheckin(status);
+    checkedOutToId = null;
+    checkoutFrom = null;
+    checkoutUntil = null;
+    status = AssetStatus.AVAILABLE;
   }
 }
