@@ -11,6 +11,7 @@ import com.itam.itam.asset.dto.AssetResponse;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.tenant.CurrentTenantProvider;
+import com.itam.itam.reservation.ReservationRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -21,11 +22,15 @@ import org.junit.jupiter.api.Test;
 class AssetServiceImplTest {
 
   private final AssetRepository assetRepository = mock(AssetRepository.class);
+  private final ReservationRepository reservationRepository = mock(ReservationRepository.class);
   private final CurrentTenantProvider currentTenantProvider = mock(CurrentTenantProvider.class);
   private final Instant now = Instant.parse("2026-05-08T10:15:30Z");
   private final AssetServiceImpl assetService =
       new AssetServiceImpl(
-          assetRepository, currentTenantProvider, Clock.fixed(now, ZoneOffset.UTC));
+          assetRepository,
+          reservationRepository,
+          currentTenantProvider,
+          Clock.fixed(now, ZoneOffset.UTC));
 
   @Test
   void checkoutDefaultsMissingDatesAndMovesAssetToCheckedOut() {
@@ -90,6 +95,26 @@ class AssetServiceImplTest {
                     new AssetCheckoutRequest(UUID.randomUUID(), checkoutFrom, checkoutUntil)))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("checkoutUntil must be after checkoutFrom");
+  }
+
+  @Test
+  void checkoutRejectsReservationOverlap() {
+    UUID assetId = UUID.randomUUID();
+    Instant checkoutFrom = Instant.parse("2026-05-09T10:00:00Z");
+    Instant checkoutUntil = Instant.parse("2026-05-10T10:00:00Z");
+    Asset asset = new Asset(UUID.randomUUID(), "Laptop", AssetStatus.AVAILABLE);
+    when(assetRepository.findScopedById(assetId)).thenReturn(Optional.of(asset));
+    when(reservationRepository.existsOverlappingScopedReservation(
+            assetId, checkoutFrom, checkoutUntil))
+        .thenReturn(true);
+
+    assertThatThrownBy(
+            () ->
+                assetService.checkout(
+                    assetId,
+                    new AssetCheckoutRequest(UUID.randomUUID(), checkoutFrom, checkoutUntil)))
+        .isInstanceOf(ConflictException.class)
+        .hasMessageContaining("Asset is reserved during the requested checkout window");
   }
 
   @Test

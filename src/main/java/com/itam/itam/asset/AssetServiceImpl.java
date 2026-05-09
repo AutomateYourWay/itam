@@ -7,6 +7,7 @@ import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
 import com.itam.itam.common.tenant.CurrentTenantProvider;
+import com.itam.itam.reservation.ReservationRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,18 +23,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class AssetServiceImpl implements AssetService {
 
   private final AssetRepository assetRepository;
+  private final ReservationRepository reservationRepository;
   private final CurrentTenantProvider currentTenantProvider;
   private final Clock clock;
 
   @Autowired
   public AssetServiceImpl(
-      AssetRepository assetRepository, CurrentTenantProvider currentTenantProvider) {
-    this(assetRepository, currentTenantProvider, Clock.systemUTC());
+      AssetRepository assetRepository,
+      ReservationRepository reservationRepository,
+      CurrentTenantProvider currentTenantProvider) {
+    this(assetRepository, reservationRepository, currentTenantProvider, Clock.systemUTC());
   }
 
   AssetServiceImpl(
-      AssetRepository assetRepository, CurrentTenantProvider currentTenantProvider, Clock clock) {
+      AssetRepository assetRepository,
+      ReservationRepository reservationRepository,
+      CurrentTenantProvider currentTenantProvider,
+      Clock clock) {
     this.assetRepository = assetRepository;
+    this.reservationRepository = reservationRepository;
     this.currentTenantProvider = currentTenantProvider;
     this.clock = clock;
   }
@@ -92,6 +100,7 @@ public class AssetServiceImpl implements AssetService {
     if (!checkoutUntil.isAfter(checkoutFrom)) {
       throw new BadRequestException("checkoutUntil must be after checkoutFrom");
     }
+    ensureNoReservationOverlapsCheckout(id, checkoutFrom, checkoutUntil);
     asset.checkout(request.checkedOutToId(), checkoutFrom, checkoutUntil);
     return AssetResponse.from(asset);
   }
@@ -123,6 +132,15 @@ public class AssetServiceImpl implements AssetService {
             : assetRepository.existsScopedByAinIgnoreCaseAndIdNot(ain, currentAssetId);
     if (taken) {
       throw new ConflictException("Asset AIN is already in use for this tenant");
+    }
+  }
+
+  /** Prevents checking out an asset during a reserved time window. */
+  private void ensureNoReservationOverlapsCheckout(
+      UUID assetId, Instant checkoutFrom, Instant checkoutUntil) {
+    if (reservationRepository.existsOverlappingScopedReservation(
+        assetId, checkoutFrom, checkoutUntil)) {
+      throw new ConflictException("Asset is reserved during the requested checkout window");
     }
   }
 

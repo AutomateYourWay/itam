@@ -3,6 +3,7 @@ package com.itam.itam.common.error;
 import com.itam.itam.common.tenant.TenantRequiredException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -25,6 +26,13 @@ public class RestExceptionHandler {
   ResponseEntity<ApiError> handleConflict(ConflictException ex) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(ApiError.of(409, "Conflict", ex.getMessage()));
+  }
+
+  /** Handles database-enforced uniqueness and exclusion constraints with a 409 response. */
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  ResponseEntity<ApiError> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiError.of(409, "Conflict", "Request conflicts with existing data"));
   }
 
   /** Handles invalid request input that is not covered by bean validation. */

@@ -221,6 +221,7 @@ Uses the same body as create.
 
 Checks out an asset when its current status is `AVAILABLE` or `RESERVED`.
 If `checkoutFrom` is omitted, the current date/time is used. If `checkoutUntil` is omitted, seven days from the current date/time is used.
+The checkout window cannot overlap an existing reservation for the same asset.
 
 ```http
 POST /assets/{id}/checkout
@@ -245,11 +246,64 @@ POST /assets/{id}/checkin
 X-Tenant-Id: <tenant UUID>
 ```
 
+### List Asset Reservations
+
+```http
+GET /assets/{id}/reservations
+X-Tenant-Id: <tenant UUID>
+```
+
+### Get Asset Reservation
+
+```http
+GET /assets/{id}/reservations/{reservationId}
+X-Tenant-Id: <tenant UUID>
+```
+
+### Reserve Asset
+
+Creates a reservation for an asset. Reservation windows are half-open (`dateFrom` inclusive, `dateTo` exclusive), so a reservation ending at 10:00 does not conflict with one starting at 10:00. A reservation cannot overlap another reservation for the same asset, and it cannot overlap an existing checkout window.
+
+```http
+POST /assets/{id}/reservations
+Content-Type: application/json
+X-Tenant-Id: <tenant UUID>
+```
+
+```json
+{
+  "userId": "00000000-0000-0000-0000-000000000001",
+  "locationId": "00000000-0000-0000-0000-000000000002",
+  "dateFrom": "2026-05-20T09:00:00Z",
+  "dateTo": "2026-05-22T17:00:00Z",
+  "comments": "Reserve for onboarding"
+}
+```
+
 ### Delete Asset
 
 ```http
 DELETE /assets/{id}
 X-Tenant-Id: <tenant UUID>
+```
+
+## Reservations
+
+Reservations are tenant-scoped.
+
+### Filter Reservations
+
+Filters reservations across the current tenant by optional criteria. When both `dateFrom` and `dateTo` are supplied, the filter returns reservations that overlap that window.
+
+```http
+GET /reservations/filter?locationId=00000000-0000-0000-0000-000000000002&dateFrom=2026-05-20T00:00:00Z&dateTo=2026-05-23T00:00:00Z
+X-Tenant-Id: <tenant UUID>
+```
+
+Supported query parameters:
+
+```text
+assetId, userId, locationId, dateFrom, dateTo
 ```
 
 ## Error Shape
