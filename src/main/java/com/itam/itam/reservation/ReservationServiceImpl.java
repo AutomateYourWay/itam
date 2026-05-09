@@ -2,7 +2,6 @@ package com.itam.itam.reservation;
 
 import com.itam.itam.asset.Asset;
 import com.itam.itam.asset.AssetRepository;
-import com.itam.itam.asset.AssetStatus;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
@@ -70,7 +69,7 @@ public class ReservationServiceImpl implements ReservationService {
     Asset asset = ensureAssetExists(assetId);
     ensureUserExists(request.userId());
     ensureValidWindow(request.dateFrom(), request.dateTo());
-    ensureAssetCanBeReserved(asset, request.dateFrom(), request.dateTo());
+    asset.reserve(request.dateFrom(), request.dateTo());
     ensureReservationWindowAvailable(assetId, request.dateFrom(), request.dateTo());
 
     Reservation reservation =
@@ -82,7 +81,6 @@ public class ReservationServiceImpl implements ReservationService {
             request.dateFrom(),
             request.dateTo(),
             request.comments());
-    asset.reserve();
     return ReservationResponse.from(reservationRepository.save(reservation));
   }
 
@@ -144,27 +142,9 @@ public class ReservationServiceImpl implements ReservationService {
     }
   }
 
-  private void ensureAssetCanBeReserved(Asset asset, Instant dateFrom, Instant dateTo) {
-    if (asset.getStatus() == AssetStatus.REPAIR || asset.getStatus() == AssetStatus.RETIRED) {
-      throw new ConflictException("Asset cannot be reserved from status " + asset.getStatus());
-    }
-    if (asset.getStatus() == AssetStatus.CHECKED_OUT
-        && overlaps(asset.getCheckoutFrom(), asset.getCheckoutUntil(), dateFrom, dateTo)) {
-      throw new ConflictException("Asset is checked out during the requested reservation window");
-    }
-  }
-
   private void ensureReservationWindowAvailable(UUID assetId, Instant dateFrom, Instant dateTo) {
     if (reservationRepository.existsOverlappingScopedReservation(assetId, dateFrom, dateTo)) {
       throw new ConflictException("Asset already has a reservation in this time window");
     }
-  }
-
-  private boolean overlaps(
-      Instant existingFrom, Instant existingTo, Instant requestedFrom, Instant requestedTo) {
-    return existingFrom != null
-        && existingTo != null
-        && existingFrom.isBefore(requestedTo)
-        && existingTo.isAfter(requestedFrom);
   }
 }
