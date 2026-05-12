@@ -1,0 +1,80 @@
+package com.itam.itam.reservation;
+
+import com.itam.itam.asset.Asset;
+import com.itam.itam.common.domain.TenantScopedEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+
+/** Tenant-scoped reservation window for a single asset. */
+@Entity
+@Table(name = "reservations")
+public class Reservation extends TenantScopedEntity {
+
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "asset_id", nullable = false)
+  private Asset asset;
+
+  @Column(nullable = false)
+  private UUID userId;
+
+  @Column(nullable = false)
+  private UUID locationId;
+
+  @Column(nullable = false)
+  private Instant dateFrom;
+
+  @Column(nullable = false)
+  private Instant dateTo;
+
+  @Column(length = 2000)
+  private String comments;
+
+  protected Reservation() {}
+
+  public Reservation(
+      UUID tenantId,
+      Asset asset,
+      UUID userId,
+      UUID locationId,
+      Instant dateFrom,
+      Instant dateTo,
+      String comments) {
+    setTenantId(tenantId);
+    this.asset = asset;
+    this.userId = userId;
+    this.locationId = locationId;
+    this.dateFrom = dateFrom;
+    this.dateTo = dateTo;
+    this.comments = comments;
+  }
+
+  public Asset getAsset() {
+    return asset;
+  }
+
+  public UUID getUserId() {
+    return userId;
+  }
+
+  public UUID getLocationId() {
+    return locationId;
+  }
+
+  public Instant getDateFrom() {
+    return dateFrom;
+  }
+
+  public Instant getDateTo() {
+    return dateTo;
+  }
+
+  public String getComments() {
+    return comments;
+  }
+}

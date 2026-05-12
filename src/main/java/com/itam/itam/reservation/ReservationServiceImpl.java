@@ -1,0 +1,150 @@
+package com.itam.itam.reservation;
+
+import com.itam.itam.asset.Asset;
+import com.itam.itam.asset.AssetRepository;
+import com.itam.itam.common.error.BadRequestException;
+import com.itam.itam.common.error.ConflictException;
+import com.itam.itam.common.error.ResourceNotFoundException;
+import com.itam.itam.common.tenant.CurrentTenantProvider;
+import com.itam.itam.reservation.dto.ReservationFilter;
+import com.itam.itam.reservation.dto.ReservationRequest;
+import com.itam.itam.reservation.dto.ReservationResponse;
+import com.itam.itam.user.UserRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Default reservation service implementation with tenant-scoped repository access. */
+@Service
+@Transactional(readOnly = true)
+public class ReservationServiceImpl implements ReservationService {
+
+  private final ReservationRepository reservationRepository;
+  private final AssetRepository assetRepository;
+  private final UserRepository userRepository;
+  private final CurrentTenantProvider currentTenantProvider;
+
+  public ReservationServiceImpl(
+      ReservationRepository reservationRepository,
+      AssetRepository assetRepository,
+      UserRepository userRepository,
+      CurrentTenantProvider currentTenantProvider) {
+    this.reservationRepository = reservationRepository;
+    this.assetRepository = assetRepository;
+    this.userRepository = userRepository;
+    this.currentTenantProvider = currentTenantProvider;
+  }
+
+  @Override
+  public List<ReservationResponse> listForAsset(UUID assetId) {
+    ensureAssetExists(assetId);
+    return reservationRepository.findAllScopedByAssetId(assetId).stream()
+        .map(ReservationResponse::from)
+        .toList();
+  }
+
+  @Override
+  public List<ReservationResponse> filter(ReservationFilter filter) {
+    ensureValidFilterWindow(filter.dateFrom(), filter.dateTo());
+    return reservationRepository
+        .findAll(toSpecification(filter), Sort.by(Sort.Direction.ASC, "dateFrom"))
+        .stream()
+        .map(ReservationResponse::from)
+        .toList();
+  }
+
+  @Override
+  public ReservationResponse get(UUID assetId, UUID reservationId) {
+    ensureAssetExists(assetId);
+    return ReservationResponse.from(findReservation(assetId, reservationId));
+  }
+
+  @Override
+  @Transactional
+  public ReservationResponse reserve(UUID assetId, ReservationRequest request) {
+    Asset asset = ensureAssetExists(assetId);
+    ensureUserExists(request.userId());
+    ensureValidWindow(request.dateFrom(), request.dateTo());
+    asset.reserve(request.dateFrom(), request.dateTo());
+    ensureReservationWindowAvailable(assetId, request.dateFrom(), request.dateTo());
+
+    Reservation reservation =
+        new Reservation(
+            currentTenantProvider.requireTenantId(),
+            asset,
+            request.userId(),
+            request.locationId(),
+            request.dateFrom(),
+            request.dateTo(),
+            request.comments());
+    return ReservationResponse.from(reservationRepository.save(reservation));
+  }
+
+  private Asset ensureAssetExists(UUID assetId) {
+    return assetRepository
+        .findScopedById(assetId)
+        .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + assetId));
+  }
+
+  private void ensureUserExists(UUID userId) {
+    userRepository
+        .findScopedById(userId)
+        .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+  }
+
+  private Reservation findReservation(UUID assetId, UUID reservationId) {
+    return reservationRepository
+        .findScopedByAssetIdAndId(assetId, reservationId)
+        .orElseThrow(
+            () -> new ResourceNotFoundException("Reservation not found: " + reservationId));
+  }
+
+  private Specification<Reservation> toSpecification(ReservationFilter filter) {
+    Specification<Reservation> specification =
+        ReservationSpecifications.scopedToTenant(currentTenantProvider.requireTenantId());
+    if (filter.assetId() != null) {
+      specification = specification.and(ReservationSpecifications.hasAssetId(filter.assetId()));
+    }
+    if (filter.userId() != null) {
+      specification = specification.and(ReservationSpecifications.hasUserId(filter.userId()));
+    }
+    if (filter.locationId() != null) {
+      specification =
+          specification.and(ReservationSpecifications.hasLocationId(filter.locationId()));
+    }
+    if (filter.dateFrom() != null && filter.dateTo() != null) {
+      return specification.and(
+          ReservationSpecifications.overlapsWindow(filter.dateFrom(), filter.dateTo()));
+    }
+    if (filter.dateFrom() != null) {
+      specification = specification.and(ReservationSpecifications.endsAfterOrAt(filter.dateFrom()));
+    }
+    if (filter.dateTo() != null) {
+      specification =
+          specification.and(ReservationSpecifications.startsBeforeOrAt(filter.dateTo()));
+    }
+    return specification;
+  }
+
+  private void ensureValidWindow(Instant dateFrom, Instant dateTo) {
+    if (!dateTo.isAfter(dateFrom)) {
+      throw new BadRequestException("dateTo must be after dateFrom");
+    }
+  }
+
+  private void ensureValidFilterWindow(Instant dateFrom, Instant dateTo) {
+    if (dateFrom != null && dateTo != null && !dateTo.isAfter(dateFrom)) {
+      throw new BadRequestException("dateTo must be after dateFrom");
+    }
+  }
+
+  private void ensureReservationWindowAvailable(UUID assetId, Instant dateFrom, Instant dateTo) {
+    if (reservationRepository.existsOverlappingScopedReservation(assetId, dateFrom, dateTo)) {
+      throw new ConflictException("Asset already has a reservation in this time window");
+    }
+  }
+}

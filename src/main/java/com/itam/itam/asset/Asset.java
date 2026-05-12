@@ -155,6 +155,14 @@ public class Asset extends TenantScopedEntity {
     this.status = AssetStatus.CHECKED_OUT;
   }
 
+  /** Reserves this asset for the supplied time window when lifecycle rules allow it. */
+  public void reserve(Instant dateFrom, Instant dateTo) {
+    AssetStateMachine.requireCanReserve(status, checkoutFrom, checkoutUntil, dateFrom, dateTo);
+    if (status == AssetStatus.AVAILABLE) {
+      status = AssetStatus.RESERVED;
+    }
+  }
+
   /** Returns this asset to available inventory and clears checkout metadata. */
   public void checkin() {
     AssetStateMachine.requireCanCheckin(status);
