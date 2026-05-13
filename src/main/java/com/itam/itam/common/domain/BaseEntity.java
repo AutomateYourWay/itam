@@ -1,5 +1,7 @@
 package com.itam.itam.common.domain;
 
+import com.itam.itam.common.tenant.TenantContext;
+import com.itam.itam.common.tenant.TenantIsolationException;
 import jakarta.persistence.Column;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
@@ -39,11 +41,45 @@ public abstract class BaseEntity {
     Instant now = Instant.now();
     createdAt = now;
     updatedAt = now;
+    applyCurrentTenant();
   }
 
   /** Refreshes the update timestamp before a row is updated. */
   @PreUpdate
   void preUpdate() {
     updatedAt = Instant.now();
+    verifyCurrentTenant();
+  }
+
+  private void applyCurrentTenant() {
+    if (this instanceof TenantScopedEntity tenantScopedEntity) {
+      UUID currentTenantId = TenantContext.requireTenantId();
+      UUID entityTenantId = tenantScopedEntity.getTenantId();
+      if (entityTenantId != null && !entityTenantId.equals(currentTenantId)) {
+        throw cannotWriteTenantScopedEntity(tenantScopedEntity, entityTenantId, currentTenantId);
+      }
+      tenantScopedEntity.assignTenant(currentTenantId);
+    }
+  }
+
+  private void verifyCurrentTenant() {
+    if (this instanceof TenantScopedEntity tenantScopedEntity) {
+      UUID currentTenantId = TenantContext.requireTenantId();
+      UUID entityTenantId = tenantScopedEntity.getTenantId();
+      if (!currentTenantId.equals(entityTenantId)) {
+        throw cannotWriteTenantScopedEntity(tenantScopedEntity, entityTenantId, currentTenantId);
+      }
+    }
+  }
+
+  private TenantIsolationException cannotWriteTenantScopedEntity(
+      TenantScopedEntity entity, UUID entityTenantId, UUID currentTenantId) {
+    return new TenantIsolationException(
+        "Cannot save "
+            + entity.getClass().getSimpleName()
+            + " for tenant "
+            + entityTenantId
+            + " while current tenant is "
+            + currentTenantId);
   }
 }

@@ -14,7 +14,6 @@ import com.itam.itam.asset.AssetStatus;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
-import com.itam.itam.common.tenant.CurrentTenantProvider;
 import com.itam.itam.reservation.dto.ReservationFilter;
 import com.itam.itam.reservation.dto.ReservationRequest;
 import com.itam.itam.reservation.dto.ReservationResponse;
@@ -35,10 +34,8 @@ class ReservationServiceImplTest {
   private final ReservationRepository reservationRepository = mock(ReservationRepository.class);
   private final AssetRepository assetRepository = mock(AssetRepository.class);
   private final UserRepository userRepository = mock(UserRepository.class);
-  private final CurrentTenantProvider currentTenantProvider = mock(CurrentTenantProvider.class);
   private final ReservationServiceImpl reservationService =
-      new ReservationServiceImpl(
-          reservationRepository, assetRepository, userRepository, currentTenantProvider);
+      new ReservationServiceImpl(reservationRepository, assetRepository, userRepository);
 
   @Test
   void reserveCreatesReservationAndMarksAvailableAssetReserved() {
@@ -46,9 +43,8 @@ class ReservationServiceImplTest {
     UUID assetId = UUID.randomUUID();
     UUID userId = UUID.randomUUID();
     Asset asset = new Asset(tenantId, "Laptop", AssetStatus.AVAILABLE);
-    when(currentTenantProvider.requireTenantId()).thenReturn(tenantId);
-    when(assetRepository.findScopedById(assetId)).thenReturn(Optional.of(asset));
-    when(userRepository.findScopedById(userId)).thenReturn(Optional.of(user(tenantId)));
+    when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
+    when(userRepository.findById(userId)).thenReturn(Optional.of(user(tenantId)));
     when(reservationRepository.save(any(Reservation.class)))
         .thenAnswer(call -> call.getArgument(0));
 
@@ -67,10 +63,10 @@ class ReservationServiceImplTest {
     UUID userId = UUID.randomUUID();
     Asset asset = new Asset(tenantId, "Laptop", AssetStatus.AVAILABLE);
     ReservationRequest request = request(userId);
-    when(assetRepository.findScopedById(assetId)).thenReturn(Optional.of(asset));
-    when(userRepository.findScopedById(userId)).thenReturn(Optional.of(user(tenantId)));
-    when(reservationRepository.existsOverlappingScopedReservation(
-            assetId, request.dateFrom(), request.dateTo()))
+    when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
+    when(userRepository.findById(userId)).thenReturn(Optional.of(user(tenantId)));
+    when(reservationRepository.existsByAssetIdAndDateFromBeforeAndDateToAfter(
+            assetId, request.dateTo(), request.dateFrom()))
         .thenReturn(true);
 
     assertThatThrownBy(() -> reservationService.reserve(assetId, request))
@@ -88,8 +84,8 @@ class ReservationServiceImplTest {
         UUID.randomUUID(),
         Instant.parse("2026-05-09T12:00:00Z"),
         Instant.parse("2026-05-09T13:00:00Z"));
-    when(assetRepository.findScopedById(assetId)).thenReturn(Optional.of(asset));
-    when(userRepository.findScopedById(userId)).thenReturn(Optional.of(user(tenantId)));
+    when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
+    when(userRepository.findById(userId)).thenReturn(Optional.of(user(tenantId)));
 
     assertThatThrownBy(() -> reservationService.reserve(assetId, request(userId)))
         .isInstanceOf(ConflictException.class)
@@ -101,8 +97,8 @@ class ReservationServiceImplTest {
     UUID assetId = UUID.randomUUID();
     UUID userId = UUID.randomUUID();
     Asset asset = new Asset(UUID.randomUUID(), "Laptop", AssetStatus.AVAILABLE);
-    when(assetRepository.findScopedById(assetId)).thenReturn(Optional.of(asset));
-    when(userRepository.findScopedById(userId)).thenReturn(Optional.of(user(UUID.randomUUID())));
+    when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
+    when(userRepository.findById(userId)).thenReturn(Optional.of(user(UUID.randomUUID())));
 
     assertThatThrownBy(
             () ->
@@ -123,8 +119,8 @@ class ReservationServiceImplTest {
     UUID assetId = UUID.randomUUID();
     UUID userId = UUID.randomUUID();
     Asset asset = new Asset(UUID.randomUUID(), "Laptop", AssetStatus.AVAILABLE);
-    when(assetRepository.findScopedById(assetId)).thenReturn(Optional.of(asset));
-    when(userRepository.findScopedById(userId)).thenReturn(Optional.empty());
+    when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
+    when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> reservationService.reserve(assetId, request(userId)))
         .isInstanceOf(ResourceNotFoundException.class)
@@ -155,7 +151,6 @@ class ReservationServiceImplTest {
             Instant.parse("2026-05-09T00:00:00Z"),
             Instant.parse("2026-05-11T00:00:00Z"));
     Sort sort = Sort.by(Sort.Direction.ASC, "dateFrom");
-    when(currentTenantProvider.requireTenantId()).thenReturn(tenantId);
     when(reservationRepository.findAll(anyReservationSpecification(), eq(sort)))
         .thenReturn(List.of(reservation));
 

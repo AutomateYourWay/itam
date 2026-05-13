@@ -4,16 +4,22 @@ import com.itam.itam.asset.Asset;
 import com.itam.itam.common.domain.TenantScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.Filter;
 
 /** Tenant-scoped reservation window for a single asset. */
 @Entity
 @Table(name = "reservations")
+@EntityListeners(com.itam.itam.common.domain.TenantScopedEntityListener.class)
+@Filter(
+    name = TenantScopedEntity.TENANT_FILTER,
+    condition = "tenant_id = :" + TenantScopedEntity.TENANT_ID_PARAMETER)
 public class Reservation extends TenantScopedEntity {
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -38,6 +44,21 @@ public class Reservation extends TenantScopedEntity {
   protected Reservation() {}
 
   public Reservation(
+      Asset asset,
+      UUID userId,
+      UUID locationId,
+      Instant dateFrom,
+      Instant dateTo,
+      String comments) {
+    this.asset = asset;
+    this.userId = userId;
+    this.locationId = locationId;
+    this.dateFrom = dateFrom;
+    this.dateTo = dateTo;
+    this.comments = comments;
+  }
+
+  public Reservation(
       UUID tenantId,
       Asset asset,
       UUID userId,
@@ -45,13 +66,8 @@ public class Reservation extends TenantScopedEntity {
       Instant dateFrom,
       Instant dateTo,
       String comments) {
-    setTenantId(tenantId);
-    this.asset = asset;
-    this.userId = userId;
-    this.locationId = locationId;
-    this.dateFrom = dateFrom;
-    this.dateTo = dateTo;
-    this.comments = comments;
+    this(asset, userId, locationId, dateFrom, dateTo, comments);
+    assignTenant(tenantId);
   }
 
   public Asset getAsset() {

@@ -5,7 +5,6 @@ import com.itam.itam.asset.AssetRepository;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
-import com.itam.itam.common.tenant.CurrentTenantProvider;
 import com.itam.itam.reservation.dto.ReservationFilter;
 import com.itam.itam.reservation.dto.ReservationRequest;
 import com.itam.itam.reservation.dto.ReservationResponse;
@@ -26,23 +25,20 @@ public class ReservationServiceImpl implements ReservationService {
   private final ReservationRepository reservationRepository;
   private final AssetRepository assetRepository;
   private final UserRepository userRepository;
-  private final CurrentTenantProvider currentTenantProvider;
 
   public ReservationServiceImpl(
       ReservationRepository reservationRepository,
       AssetRepository assetRepository,
-      UserRepository userRepository,
-      CurrentTenantProvider currentTenantProvider) {
+      UserRepository userRepository) {
     this.reservationRepository = reservationRepository;
     this.assetRepository = assetRepository;
     this.userRepository = userRepository;
-    this.currentTenantProvider = currentTenantProvider;
   }
 
   @Override
   public List<ReservationResponse> listForAsset(UUID assetId) {
     ensureAssetExists(assetId);
-    return reservationRepository.findAllScopedByAssetId(assetId).stream()
+    return reservationRepository.findAllByAssetIdOrderByDateFromAsc(assetId).stream()
         .map(ReservationResponse::from)
         .toList();
   }
@@ -74,7 +70,6 @@ public class ReservationServiceImpl implements ReservationService {
 
     Reservation reservation =
         new Reservation(
-            currentTenantProvider.requireTenantId(),
             asset,
             request.userId(),
             request.locationId(),
@@ -86,26 +81,25 @@ public class ReservationServiceImpl implements ReservationService {
 
   private Asset ensureAssetExists(UUID assetId) {
     return assetRepository
-        .findScopedById(assetId)
+        .findById(assetId)
         .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + assetId));
   }
 
   private void ensureUserExists(UUID userId) {
     userRepository
-        .findScopedById(userId)
+        .findById(userId)
         .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
   }
 
   private Reservation findReservation(UUID assetId, UUID reservationId) {
     return reservationRepository
-        .findScopedByAssetIdAndId(assetId, reservationId)
+        .findByAssetIdAndId(assetId, reservationId)
         .orElseThrow(
             () -> new ResourceNotFoundException("Reservation not found: " + reservationId));
   }
 
   private Specification<Reservation> toSpecification(ReservationFilter filter) {
-    Specification<Reservation> specification =
-        ReservationSpecifications.scopedToTenant(currentTenantProvider.requireTenantId());
+    Specification<Reservation> specification = Specification.unrestricted();
     if (filter.assetId() != null) {
       specification = specification.and(ReservationSpecifications.hasAssetId(filter.assetId()));
     }
@@ -143,7 +137,8 @@ public class ReservationServiceImpl implements ReservationService {
   }
 
   private void ensureReservationWindowAvailable(UUID assetId, Instant dateFrom, Instant dateTo) {
-    if (reservationRepository.existsOverlappingScopedReservation(assetId, dateFrom, dateTo)) {
+    if (reservationRepository.existsByAssetIdAndDateFromBeforeAndDateToAfter(
+        assetId, dateTo, dateFrom)) {
       throw new ConflictException("Asset already has a reservation in this time window");
     }
   }

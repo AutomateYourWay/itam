@@ -6,7 +6,6 @@ import com.itam.itam.asset.dto.AssetResponse;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
-import com.itam.itam.common.tenant.CurrentTenantProvider;
 import com.itam.itam.reservation.ReservationRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -24,32 +23,25 @@ public class AssetServiceImpl implements AssetService {
 
   private final AssetRepository assetRepository;
   private final ReservationRepository reservationRepository;
-  private final CurrentTenantProvider currentTenantProvider;
   private final Clock clock;
 
   @Autowired
   public AssetServiceImpl(
-      AssetRepository assetRepository,
-      ReservationRepository reservationRepository,
-      CurrentTenantProvider currentTenantProvider) {
-    this(assetRepository, reservationRepository, currentTenantProvider, Clock.systemUTC());
+      AssetRepository assetRepository, ReservationRepository reservationRepository) {
+    this(assetRepository, reservationRepository, Clock.systemUTC());
   }
 
   AssetServiceImpl(
-      AssetRepository assetRepository,
-      ReservationRepository reservationRepository,
-      CurrentTenantProvider currentTenantProvider,
-      Clock clock) {
+      AssetRepository assetRepository, ReservationRepository reservationRepository, Clock clock) {
     this.assetRepository = assetRepository;
     this.reservationRepository = reservationRepository;
-    this.currentTenantProvider = currentTenantProvider;
     this.clock = clock;
   }
 
   /** Lists assets for the current tenant. */
   @Override
   public List<AssetResponse> list() {
-    return assetRepository.findAllScoped().stream().map(AssetResponse::from).toList();
+    return assetRepository.findAllByOrderByNameAsc().stream().map(AssetResponse::from).toList();
   }
 
   /** Returns an asset from the current tenant or fails when it does not exist. */
@@ -64,8 +56,7 @@ public class AssetServiceImpl implements AssetService {
   public AssetResponse create(AssetRequest request) {
     ensureCreateStatusAllowed(request.status());
     ensureAinAvailable(request.ain(), null);
-    Asset asset =
-        new Asset(currentTenantProvider.requireTenantId(), request.name(), request.status());
+    Asset asset = new Asset(request.name(), request.status());
     apply(asset, request);
     return AssetResponse.from(assetRepository.save(asset));
   }
@@ -117,7 +108,7 @@ public class AssetServiceImpl implements AssetService {
   /** Loads a tenant-scoped asset or throws a consistent not-found exception. */
   private Asset findAsset(UUID id) {
     return assetRepository
-        .findScopedById(id)
+        .findById(id)
         .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + id));
   }
 
@@ -128,8 +119,8 @@ public class AssetServiceImpl implements AssetService {
     }
     boolean taken =
         currentAssetId == null
-            ? assetRepository.existsScopedByAinIgnoreCase(ain)
-            : assetRepository.existsScopedByAinIgnoreCaseAndIdNot(ain, currentAssetId);
+            ? assetRepository.existsByAinIgnoreCase(ain)
+            : assetRepository.existsByAinIgnoreCaseAndIdNot(ain, currentAssetId);
     if (taken) {
       throw new ConflictException("Asset AIN is already in use for this tenant");
     }
@@ -138,8 +129,8 @@ public class AssetServiceImpl implements AssetService {
   /** Prevents checking out an asset during a reserved time window. */
   private void ensureNoReservationOverlapsCheckout(
       UUID assetId, Instant checkoutFrom, Instant checkoutUntil) {
-    if (reservationRepository.existsOverlappingScopedReservation(
-        assetId, checkoutFrom, checkoutUntil)) {
+    if (reservationRepository.existsByAssetIdAndDateFromBeforeAndDateToAfter(
+        assetId, checkoutUntil, checkoutFrom)) {
       throw new ConflictException("Asset is reserved during the requested checkout window");
     }
   }

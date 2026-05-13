@@ -2,7 +2,6 @@ package com.itam.itam.user;
 
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
-import com.itam.itam.common.tenant.CurrentTenantProvider;
 import com.itam.itam.user.dto.UserRequest;
 import com.itam.itam.user.dto.UserResponse;
 import java.util.List;
@@ -17,22 +16,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserServiceImpl implements UserService {
 
   private final UserRepository userRepository;
-  private final CurrentTenantProvider currentTenantProvider;
   private final PasswordEncoder passwordEncoder;
 
-  public UserServiceImpl(
-      UserRepository userRepository,
-      CurrentTenantProvider currentTenantProvider,
-      PasswordEncoder passwordEncoder) {
+  public UserServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder) {
     this.userRepository = userRepository;
-    this.currentTenantProvider = currentTenantProvider;
     this.passwordEncoder = passwordEncoder;
   }
 
   @Override
   /** Lists users for the current tenant. */
   public List<UserResponse> list() {
-    return userRepository.findAllScoped().stream().map(UserResponse::from).toList();
+    return userRepository.findAllByOrderByLastNameAscFirstNameAsc().stream()
+        .map(UserResponse::from)
+        .toList();
   }
 
   @Override
@@ -48,7 +44,6 @@ public class UserServiceImpl implements UserService {
     ensureEmailAvailable(request.email(), null);
     User user =
         new User(
-            currentTenantProvider.requireTenantId(),
             request.firstName(),
             request.lastName(),
             request.email(),
@@ -79,7 +74,7 @@ public class UserServiceImpl implements UserService {
   /** Loads a tenant-scoped user or throws a consistent not-found exception. */
   private User findUser(UUID id) {
     return userRepository
-        .findScopedById(id)
+        .findById(id)
         .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
   }
 
@@ -87,8 +82,8 @@ public class UserServiceImpl implements UserService {
   private void ensureEmailAvailable(String email, UUID currentUserId) {
     boolean taken =
         currentUserId == null
-            ? userRepository.existsScopedByEmailIgnoreCase(email)
-            : userRepository.existsScopedByEmailIgnoreCaseAndIdNot(email, currentUserId);
+            ? userRepository.existsByEmailIgnoreCase(email)
+            : userRepository.existsByEmailIgnoreCaseAndIdNot(email, currentUserId);
     if (taken) {
       throw new ConflictException("User email is already in use for this tenant");
     }

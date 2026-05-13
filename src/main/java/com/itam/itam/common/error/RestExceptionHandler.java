@@ -1,5 +1,6 @@
 package com.itam.itam.common.error;
 
+import com.itam.itam.common.tenant.TenantIsolationException;
 import com.itam.itam.common.tenant.TenantRequiredException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -47,6 +48,13 @@ public class RestExceptionHandler {
   ResponseEntity<ApiError> handleTenantRequired(TenantRequiredException ex) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(ApiError.of(400, "Bad Request", ex.getMessage()));
+  }
+
+  /** Handles cross-tenant load or save attempts with a 403 response. */
+  @ExceptionHandler(TenantIsolationException.class)
+  ResponseEntity<ApiError> handleTenantIsolation(TenantIsolationException ex) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(ApiError.of(403, "Forbidden", ex.getMessage()));
   }
 
   /** Handles Jakarta Bean Validation failures with field-level details. */

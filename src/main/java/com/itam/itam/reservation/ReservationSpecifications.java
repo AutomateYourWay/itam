@@ -9,10 +9,6 @@ final class ReservationSpecifications {
 
   private ReservationSpecifications() {}
 
-  static Specification<Reservation> scopedToTenant(UUID tenantId) {
-    return (root, query, builder) -> builder.equal(root.get("tenantId"), tenantId);
-  }
-
   static Specification<Reservation> hasAssetId(UUID assetId) {
     return (root, query, builder) -> builder.equal(root.get("asset").get("id"), assetId);
   }

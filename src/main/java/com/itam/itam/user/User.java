@@ -3,15 +3,21 @@ package com.itam.itam.user;
 import com.itam.itam.common.domain.TenantScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.hibernate.annotations.Filter;
 
 /** Tenant-scoped person account that can receive assets and use the ITAM system. */
 @Entity(name = "AppUser")
 @Table(name = "users")
+@EntityListeners(com.itam.itam.common.domain.TenantScopedEntityListener.class)
+@Filter(
+    name = TenantScopedEntity.TENANT_FILTER,
+    condition = "tenant_id = :" + TenantScopedEntity.TENANT_ID_PARAMETER)
 public class User extends TenantScopedEntity {
 
   @Column(nullable = false)
@@ -64,6 +70,22 @@ public class User extends TenantScopedEntity {
 
   /** Creates a user with required identity, access, credential, and lifecycle fields. */
   public User(
+      String firstName,
+      String lastName,
+      String email,
+      UserRole role,
+      String passwordHash,
+      UserStatus status) {
+    this.firstName = firstName;
+    this.lastName = lastName;
+    this.email = email;
+    this.role = role;
+    this.passwordHash = passwordHash;
+    this.status = status;
+  }
+
+  /** Creates a user with required identity, access, credential, and lifecycle fields. */
+  public User(
       UUID tenantId,
       String firstName,
       String lastName,
@@ -71,13 +93,8 @@ public class User extends TenantScopedEntity {
       UserRole role,
       String passwordHash,
       UserStatus status) {
-    setTenantId(tenantId);
-    this.firstName = firstName;
-    this.lastName = lastName;
-    this.email = email;
-    this.role = role;
-    this.passwordHash = passwordHash;
-    this.status = status;
+    this(firstName, lastName, email, role, passwordHash, status);
+    assignTenant(tenantId);
   }
 
   public String getFirstName() {

@@ -3,6 +3,7 @@ package com.itam.itam.asset;
 import com.itam.itam.common.domain.TenantScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
@@ -10,10 +11,15 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.hibernate.annotations.Filter;
 
 /** Tenant-scoped IT asset tracked in inventory and assignment workflows. */
 @Entity
 @Table(name = "assets")
+@EntityListeners(com.itam.itam.common.domain.TenantScopedEntityListener.class)
+@Filter(
+    name = TenantScopedEntity.TENANT_FILTER,
+    condition = "tenant_id = :" + TenantScopedEntity.TENANT_ID_PARAMETER)
 public class Asset extends TenantScopedEntity {
 
   @Column(nullable = false)
@@ -51,11 +57,16 @@ public class Asset extends TenantScopedEntity {
 
   protected Asset() {}
 
-  /** Creates an asset with the required tenant, name, and lifecycle status. */
-  public Asset(UUID tenantId, String name, AssetStatus status) {
-    setTenantId(tenantId);
+  /** Creates an asset with the required name and lifecycle status. */
+  public Asset(String name, AssetStatus status) {
     this.name = name;
     this.status = status;
+  }
+
+  /** Creates an asset with the required tenant, name, and lifecycle status. */
+  public Asset(UUID tenantId, String name, AssetStatus status) {
+    this(name, status);
+    assignTenant(tenantId);
   }
 
   public String getName() {

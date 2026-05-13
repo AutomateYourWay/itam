@@ -1,5 +1,7 @@
 package com.itam.itam.common.tenant;
 
+import com.itam.itam.tenant.Tenant;
+import com.itam.itam.tenant.TenantRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,6 +17,12 @@ public class TenantContextFilter extends OncePerRequestFilter {
 
   public static final String TENANT_HEADER = "X-Tenant-Id";
 
+  private final TenantRepository tenantRepository;
+
+  public TenantContextFilter(TenantRepository tenantRepository) {
+    this.tenantRepository = tenantRepository;
+  }
+
   /** Captures and validates the tenant header before controller logic runs. */
   @Override
   protected void doFilterInternal(
@@ -24,7 +32,13 @@ public class TenantContextFilter extends OncePerRequestFilter {
 
     try {
       if (tenantHeader != null && !tenantHeader.isBlank()) {
-        TenantContext.setTenantId(UUID.fromString(tenantHeader));
+        UUID tenantId = UUID.fromString(tenantHeader);
+        Tenant tenant = tenantRepository.findById(tenantId).orElse(null);
+        if (tenant == null) {
+          response.sendError(HttpServletResponse.SC_NOT_FOUND, "Tenant not found: " + tenantId);
+          return;
+        }
+        TenantContext.setTenant(tenant);
       }
       filterChain.doFilter(request, response);
     } catch (IllegalArgumentException ex) {
