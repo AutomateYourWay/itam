@@ -2,16 +2,20 @@ package com.itam.itam.reservation;
 
 import com.itam.itam.asset.Asset;
 import com.itam.itam.asset.AssetRepository;
+import com.itam.itam.asset.AssetStatus;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
+import com.itam.itam.reservation.dto.AvailabilityResponse;
 import com.itam.itam.reservation.dto.ReservationFilter;
 import com.itam.itam.reservation.dto.ReservationRequest;
 import com.itam.itam.reservation.dto.ReservationResponse;
 import com.itam.itam.user.UserRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -25,14 +29,25 @@ public class ReservationServiceImpl implements ReservationService {
   private final ReservationRepository reservationRepository;
   private final AssetRepository assetRepository;
   private final UserRepository userRepository;
+  private final Clock clock;
 
+  @Autowired
   public ReservationServiceImpl(
       ReservationRepository reservationRepository,
       AssetRepository assetRepository,
       UserRepository userRepository) {
+    this(reservationRepository, assetRepository, userRepository, Clock.systemUTC());
+  }
+
+  ReservationServiceImpl(
+      ReservationRepository reservationRepository,
+      AssetRepository assetRepository,
+      UserRepository userRepository,
+      Clock clock) {
     this.reservationRepository = reservationRepository;
     this.assetRepository = assetRepository;
     this.userRepository = userRepository;
+    this.clock = clock;
   }
 
   @Override
@@ -65,7 +80,8 @@ public class ReservationServiceImpl implements ReservationService {
     Asset asset = ensureAssetExists(assetId);
     ensureUserExists(request.userId());
     ensureValidWindow(request.dateFrom(), request.dateTo());
-    asset.reserve(request.dateFrom(), request.dateTo());
+    asset.ensureCanReserve();
+    ensureNoActiveCheckoutOverlap(assetId, request.dateFrom(), request.dateTo());
     ensureReservationWindowAvailable(assetId, request.dateFrom(), request.dateTo());
 
     Reservation reservation =
@@ -77,6 +93,43 @@ public class ReservationServiceImpl implements ReservationService {
             request.dateTo(),
             request.comments());
     return ReservationResponse.from(reservationRepository.save(reservation));
+  }
+
+  @Override
+  @Transactional
+  public ReservationResponse cancel(UUID assetId, UUID reservationId) {
+    ensureAssetExists(assetId);
+    Reservation reservation = findReservation(assetId, reservationId);
+    if (!reservation.isReserved()) {
+      throw new ConflictException("Only RESERVED reservations can be cancelled");
+    }
+    if (Instant.now(clock).isAfter(reservation.getDateTo())) {
+      throw new ConflictException("Expired reservations cannot be cancelled");
+    }
+    reservation.cancel();
+    return ReservationResponse.from(reservation);
+  }
+
+  @Override
+  public AvailabilityResponse availability(UUID assetId, Instant dateFrom, Instant dateTo) {
+    Asset asset = ensureAssetExists(assetId);
+    ensureValidWindow(dateFrom, dateTo);
+    boolean lifecycleAvailable = asset.getStatus() == AssetStatus.AVAILABLE;
+    boolean activeCheckoutConflict = activeCheckoutOverlaps(asset, dateFrom, dateTo);
+    List<ReservationResponse> conflictingReservations =
+        reservationRepository
+            .findAllByAssetIdAndStatusAndDateFromBeforeAndDateToAfter(
+                assetId, ReservationStatus.RESERVED, dateTo, dateFrom)
+            .stream()
+            .map(ReservationResponse::from)
+            .toList();
+    return new AvailabilityResponse(
+        assetId,
+        dateFrom,
+        dateTo,
+        lifecycleAvailable && !activeCheckoutConflict && conflictingReservations.isEmpty(),
+        activeCheckoutConflict,
+        conflictingReservations);
   }
 
   private Asset ensureAssetExists(UUID assetId) {
@@ -137,9 +190,24 @@ public class ReservationServiceImpl implements ReservationService {
   }
 
   private void ensureReservationWindowAvailable(UUID assetId, Instant dateFrom, Instant dateTo) {
-    if (reservationRepository.existsByAssetIdAndDateFromBeforeAndDateToAfter(
-        assetId, dateTo, dateFrom)) {
+    if (reservationRepository.existsByAssetIdAndStatusAndDateFromBeforeAndDateToAfter(
+        assetId, ReservationStatus.RESERVED, dateTo, dateFrom)) {
       throw new ConflictException("Asset already has a reservation in this time window");
     }
+  }
+
+  private void ensureNoActiveCheckoutOverlap(UUID assetId, Instant dateFrom, Instant dateTo) {
+    Asset asset = ensureAssetExists(assetId);
+    if (activeCheckoutOverlaps(asset, dateFrom, dateTo)) {
+      throw new ConflictException("Asset is checked out during the requested reservation window");
+    }
+  }
+
+  private boolean activeCheckoutOverlaps(Asset asset, Instant dateFrom, Instant dateTo) {
+    return asset.getStatus() == AssetStatus.CHECKED_OUT
+        && asset.getCheckoutFrom() != null
+        && asset.getCheckoutUntil() != null
+        && asset.getCheckoutFrom().isBefore(dateTo)
+        && asset.getCheckoutUntil().isAfter(dateFrom);
   }
 }

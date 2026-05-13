@@ -5,6 +5,8 @@ import com.itam.itam.common.domain.TenantScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -40,6 +42,10 @@ public class Reservation extends TenantScopedEntity {
 
   @Column(length = 2000)
   private String comments;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false)
+  private ReservationStatus status = ReservationStatus.RESERVED;
 
   protected Reservation() {}
 
@@ -92,5 +98,25 @@ public class Reservation extends TenantScopedEntity {
 
   public String getComments() {
     return comments;
+  }
+
+  public ReservationStatus getStatus() {
+    return status;
+  }
+
+  public boolean isReserved() {
+    return status == ReservationStatus.RESERVED;
+  }
+
+  public void fulfill() {
+    status = ReservationStatus.FULFILLED;
+  }
+
+  public void cancel() {
+    status = ReservationStatus.CANCELLED;
+  }
+
+  public void expire() {
+    status = ReservationStatus.EXPIRED;
   }
 }

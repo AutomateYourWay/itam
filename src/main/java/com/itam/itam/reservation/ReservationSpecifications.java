@@ -21,6 +21,10 @@ final class ReservationSpecifications {
     return (root, query, builder) -> builder.equal(root.get("locationId"), locationId);
   }
 
+  static Specification<Reservation> hasStatus(ReservationStatus status) {
+    return (root, query, builder) -> builder.equal(root.get("status"), status);
+  }
+
   static Specification<Reservation> overlapsWindow(Instant dateFrom, Instant dateTo) {
     return (root, query, builder) ->
         builder.and(

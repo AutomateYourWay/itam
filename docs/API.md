@@ -163,7 +163,7 @@ Assets are tenant-scoped.
 Valid statuses:
 
 ```text
-AVAILABLE, CHECKED_OUT, RESERVED, REPAIR, RETIRED
+AVAILABLE, CHECKED_OUT, MAINTENANCE, RETIRED
 ```
 
 Some UUID columns such as `locationId` and `vendorId` are intentionally nullable placeholders until those modules exist.
@@ -219,9 +219,10 @@ Uses the same body as create.
 
 ### Check Out Asset
 
-Checks out an asset when its current status is `AVAILABLE` or `RESERVED`.
-If `checkoutFrom` is omitted, the current date/time is used. If `checkoutUntil` is omitted, seven days from the current date/time is used.
-The checkout window cannot overlap an existing reservation for the same asset.
+Checks out an asset when its current status is `AVAILABLE`.
+The checkout start is always the current server time. `checkoutUntil` is required and must be after today's UTC date.
+The checkout window cannot overlap an existing `RESERVED` reservation for the same asset.
+No checkout history table is written; checkout state is stored on the asset row. `performedById` is accepted for on-behalf validation but is not persisted until audit logs exist.
 
 ```http
 POST /assets/{id}/checkout
@@ -232,18 +233,33 @@ X-Tenant-Id: <tenant UUID>
 ```json
 {
   "checkedOutToId": "00000000-0000-0000-0000-000000000001",
-  "checkoutFrom": "2026-05-08T10:00:00Z",
-  "checkoutUntil": "2026-05-15T10:00:00Z"
+  "locationId": "00000000-0000-0000-0000-000000000002",
+  "checkoutUntil": "2026-05-15T10:00:00Z",
+  "performedById": "00000000-0000-0000-0000-000000000003",
+  "reservationId": null
 }
 ```
 
+To fulfill a reservation, pass its UUID in `reservationId`. The reservation must be `RESERVED`, its start date must have arrived, and its end date must not have passed.
+
 ### Check In Asset
 
-Checks in an asset when its current status is `CHECKED_OUT`. The asset is returned to `AVAILABLE`, and checkout fields are cleared.
+Checks in an asset when its current status is `CHECKED_OUT`. The asset location is updated to the return location, and checkout fields are cleared.
+If condition is `GOOD` or omitted, the asset returns to `AVAILABLE`. If condition is `DAMAGED`, `notes` are required and the asset moves to `MAINTENANCE`.
 
 ```http
 POST /assets/{id}/checkin
+Content-Type: application/json
 X-Tenant-Id: <tenant UUID>
+```
+
+```json
+{
+  "returnLocationId": "00000000-0000-0000-0000-000000000004",
+  "condition": "GOOD",
+  "notes": null,
+  "performedById": "00000000-0000-0000-0000-000000000003"
+}
 ```
 
 ### List Asset Reservations
@@ -263,6 +279,7 @@ X-Tenant-Id: <tenant UUID>
 ### Reserve Asset
 
 Creates a reservation for an asset. Reservation windows are half-open (`dateFrom` inclusive, `dateTo` exclusive), so a reservation ending at 10:00 does not conflict with one starting at 10:00. A reservation cannot overlap another reservation for the same asset, and it cannot overlap an existing checkout window.
+Reservations do not change the asset state. New reservations start in `RESERVED` state.
 
 ```http
 POST /assets/{id}/reservations
@@ -280,6 +297,37 @@ X-Tenant-Id: <tenant UUID>
 }
 ```
 
+### Cancel Asset Reservation
+
+Cancels a reservation while it is still `RESERVED`. This frees the date range for new reservations or checkouts. `FULFILLED`, `EXPIRED`, and `CANCELLED` reservations cannot be cancelled.
+
+```http
+POST /assets/{id}/reservations/{reservationId}/cancel
+X-Tenant-Id: <tenant UUID>
+```
+
+### Check Asset Availability
+
+Read-only query. It does not change asset or reservation state. It returns `available=false` if the asset is not `AVAILABLE`, if an active checkout overlaps the window, or if a `RESERVED` reservation overlaps the window.
+
+```http
+GET /assets/{id}/availability?dateFrom=2026-05-20T09:00:00Z&dateTo=2026-05-22T17:00:00Z
+X-Tenant-Id: <tenant UUID>
+```
+
+Example response:
+
+```json
+{
+  "assetId": "00000000-0000-0000-0000-000000000010",
+  "dateFrom": "2026-05-20T09:00:00Z",
+  "dateTo": "2026-05-22T17:00:00Z",
+  "available": false,
+  "activeCheckoutConflict": false,
+  "conflictingReservations": []
+}
+```
+
 ### Delete Asset
 
 ```http
@@ -290,6 +338,11 @@ X-Tenant-Id: <tenant UUID>
 ## Reservations
 
 Reservations are tenant-scoped.
+Valid reservation states:
+
+```text
+RESERVED, FULFILLED, EXPIRED, CANCELLED
+```
 
 ### Filter Reservations
 
