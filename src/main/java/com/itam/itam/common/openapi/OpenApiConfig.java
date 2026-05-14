@@ -47,13 +47,16 @@ public class OpenApiConfig {
   OperationCustomizer tenantHeaderCustomizer() {
     return (Operation operation, HandlerMethod handlerMethod) -> {
       String packageName = handlerMethod.getBeanType().getPackageName();
-      if (packageName.endsWith(".asset") || packageName.endsWith(".user")) {
+      if (packageName.endsWith(".asset")
+          || packageName.endsWith(".location")
+          || packageName.endsWith(".reservation")
+          || packageName.endsWith(".user")) {
         operation.addParametersItem(
             new Parameter()
                 .in("header")
                 .name(TENANT_HEADER)
                 .required(true)
-                .description("Tenant UUID returned by the Tenants API.")
+                .description("Tenant UUID returned by signup or the Tenants API.")
                 .schema(new StringSchema().format("uuid")));
       }
       return operation;

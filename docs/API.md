@@ -62,6 +62,27 @@ Content-Type: application/json
 }
 ```
 
+### Sign Up Tenant
+
+Creates a tenant and the first tenant user. The first user is created as an active `ADMIN`.
+
+```http
+POST /tenants/signup
+Content-Type: application/json
+```
+
+```json
+{
+  "companyName": "Acme Inc",
+  "subdomain": "acme",
+  "email": "admin@acme.test",
+  "firstName": "Ada",
+  "lastName": "Admin",
+  "password": "secret123",
+  "phone": "+1-555-0100"
+}
+```
+
 ### Update Tenant
 
 ```http
@@ -156,6 +177,60 @@ DELETE /users/{id}
 X-Tenant-Id: <tenant UUID>
 ```
 
+## Locations
+
+Locations are tenant-scoped and can be referenced by assets, checkouts, check-ins, and reservations.
+
+### List Locations
+
+```http
+GET /locations
+X-Tenant-Id: <tenant UUID>
+```
+
+### Get Location
+
+```http
+GET /locations/{id}
+X-Tenant-Id: <tenant UUID>
+```
+
+### Create Location
+
+```http
+POST /locations
+Content-Type: application/json
+X-Tenant-Id: <tenant UUID>
+```
+
+```json
+{
+  "name": "Austin HQ",
+  "address": "100 Congress Ave",
+  "city": "Austin",
+  "zip": "78701",
+  "country": "US",
+  "parentLocationId": null
+}
+```
+
+### Update Location
+
+```http
+PUT /locations/{id}
+Content-Type: application/json
+X-Tenant-Id: <tenant UUID>
+```
+
+Uses the same body as create. `parentLocationId` must point to an existing location in the same tenant and cannot be the location itself.
+
+### Delete Location
+
+```http
+DELETE /locations/{id}
+X-Tenant-Id: <tenant UUID>
+```
+
 ## Assets
 
 Assets are tenant-scoped.
@@ -166,7 +241,7 @@ Valid statuses:
 AVAILABLE, CHECKED_OUT, MAINTENANCE, RETIRED
 ```
 
-Some UUID columns such as `locationId` and `vendorId` are intentionally nullable placeholders until those modules exist.
+`locationId` is optional. When supplied, it must reference an existing location in the current tenant. `vendorId` remains a nullable placeholder until the vendor module exists.
 
 ### List Assets
 
@@ -194,7 +269,7 @@ X-Tenant-Id: <tenant UUID>
 {
   "name": "MacBook Pro 14",
   "seqsNum": "SEQ-001",
-  "locationId": null,
+  "locationId": "00000000-0000-0000-0000-000000000002",
   "status": "AVAILABLE",
   "ain": "ASSET-001",
   "description": "Laptop for engineering",
@@ -223,6 +298,7 @@ Checks out an asset when its current status is `AVAILABLE`.
 The checkout start is always the current server time. `checkoutUntil` is required and must be after today's UTC date.
 The checkout window cannot overlap an existing `RESERVED` reservation for the same asset.
 No checkout history table is written; checkout state is stored on the asset row. `performedById` is accepted for on-behalf validation but is not persisted until audit logs exist.
+`locationId` must reference an existing location in the current tenant.
 
 ```http
 POST /assets/{id}/checkout
@@ -246,6 +322,7 @@ To fulfill a reservation, pass its UUID in `reservationId`. The reservation must
 
 Checks in an asset when its current status is `CHECKED_OUT`. The asset location is updated to the return location, and checkout fields are cleared.
 If condition is `GOOD` or omitted, the asset returns to `AVAILABLE`. If condition is `DAMAGED`, `notes` are required and the asset moves to `MAINTENANCE`.
+When `returnLocationId` is omitted, the asset keeps its current location. When supplied, it must reference an existing location in the current tenant.
 
 ```http
 POST /assets/{id}/checkin
@@ -280,6 +357,7 @@ X-Tenant-Id: <tenant UUID>
 
 Creates a reservation for an asset. Reservation windows are half-open (`dateFrom` inclusive, `dateTo` exclusive), so a reservation ending at 10:00 does not conflict with one starting at 10:00. A reservation cannot overlap another reservation for the same asset, and it cannot overlap an existing checkout window.
 Reservations do not change the asset state. New reservations start in `RESERVED` state.
+`locationId` must reference an existing location in the current tenant.
 
 ```http
 POST /assets/{id}/reservations
