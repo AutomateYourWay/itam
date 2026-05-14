@@ -9,6 +9,8 @@ import com.itam.itam.asset.dto.AssetRequest;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.tenant.TenantContext;
+import com.itam.itam.location.Location;
+import com.itam.itam.location.LocationRepository;
 import com.itam.itam.reservation.Reservation;
 import com.itam.itam.reservation.ReservationRepository;
 import com.itam.itam.reservation.ReservationService;
@@ -50,6 +52,8 @@ class AssetReservationLifecycleIntegrationTest {
 
   @Autowired private UserRepository userRepository;
 
+  @Autowired private LocationRepository locationRepository;
+
   private Tenant tenant;
   private User employee;
   private User secondEmployee;
@@ -73,8 +77,8 @@ class AssetReservationLifecycleIntegrationTest {
 
   @Test
   void checkoutAndGoodCheckinUseOnlyAssetFields() {
-    UUID pickupLocation = UUID.randomUUID();
-    UUID returnLocation = UUID.randomUUID();
+    UUID pickupLocation = location("Pickup");
+    UUID returnLocation = location("Return");
     UUID assetId = createAsset("Checkout laptop", AssetStatus.AVAILABLE, pickupLocation);
     Instant dueAt = futureDays(3);
 
@@ -104,7 +108,8 @@ class AssetReservationLifecycleIntegrationTest {
 
   @Test
   void checkoutRejectsUnavailableAssetSameDayReturnReservationConflictAndInvalidOnBehalfActor() {
-    UUID assetId = createAsset("Edge laptop", AssetStatus.AVAILABLE, UUID.randomUUID());
+    UUID locationId = location("Edge");
+    UUID assetId = createAsset("Edge laptop", AssetStatus.AVAILABLE, locationId);
     Instant tomorrow = futureDays(1);
 
     assertThatThrownBy(
@@ -112,7 +117,7 @@ class AssetReservationLifecycleIntegrationTest {
                 assetService.checkout(
                     assetId,
                     new AssetCheckoutRequest(
-                        employee.getId(), UUID.randomUUID(), Instant.now(), null, null, null)))
+                        employee.getId(), locationId, Instant.now(), null, null, null)))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("after today's date");
 
@@ -122,7 +127,7 @@ class AssetReservationLifecycleIntegrationTest {
                     assetId,
                     new AssetCheckoutRequest(
                         employee.getId(),
-                        UUID.randomUUID(),
+                        locationId,
                         tomorrow,
                         secondEmployee.getId(),
                         null,
@@ -131,13 +136,13 @@ class AssetReservationLifecycleIntegrationTest {
         .hasMessageContaining("admin or manager");
 
     UUID maintenanceAssetId =
-        createAsset("Broken laptop", AssetStatus.MAINTENANCE, UUID.randomUUID());
+        createAsset("Broken laptop", AssetStatus.MAINTENANCE, location("Maintenance"));
     assertThatThrownBy(
             () ->
                 assetService.checkout(
                     maintenanceAssetId,
                     new AssetCheckoutRequest(
-                        employee.getId(), UUID.randomUUID(), tomorrow, null, null, null)))
+                        employee.getId(), locationId, tomorrow, null, null, null)))
         .isInstanceOf(ConflictException.class)
         .hasMessageContaining("Expected AVAILABLE");
 
@@ -145,7 +150,7 @@ class AssetReservationLifecycleIntegrationTest {
         assetId,
         new ReservationRequest(
             employee.getId(),
-            UUID.randomUUID(),
+            locationId,
             Instant.now().minus(1, ChronoUnit.HOURS),
             futureDays(2),
             null));
@@ -155,16 +160,18 @@ class AssetReservationLifecycleIntegrationTest {
                 assetService.checkout(
                     assetId,
                     new AssetCheckoutRequest(
-                        employee.getId(), UUID.randomUUID(), futureDays(3), null, null, null)))
+                        employee.getId(), locationId, futureDays(3), null, null, null)))
         .isInstanceOf(ConflictException.class)
         .hasMessageContaining("reserved during the requested checkout window");
   }
 
   @Test
   void damagedCheckinRequiresNotesAndMovesAssetToMaintenance() {
-    UUID assetId = createAsset("Damaged return laptop", AssetStatus.AVAILABLE, UUID.randomUUID());
+    UUID checkoutLocation = location("Damaged checkout");
+    UUID returnLocation = location("Damaged return");
+    UUID assetId = createAsset("Damaged return laptop", AssetStatus.AVAILABLE, checkoutLocation);
     UUID availableAssetId =
-        createAsset("Never checked out laptop", AssetStatus.AVAILABLE, UUID.randomUUID());
+        createAsset("Never checked out laptop", AssetStatus.AVAILABLE, location("Available"));
 
     assertThatThrownBy(() -> assetService.checkin(availableAssetId, null))
         .isInstanceOf(ConflictException.class)
@@ -173,14 +180,14 @@ class AssetReservationLifecycleIntegrationTest {
     assetService.checkout(
         assetId,
         new AssetCheckoutRequest(
-            employee.getId(), UUID.randomUUID(), futureDays(2), null, null, null));
+            employee.getId(), checkoutLocation, futureDays(2), null, null, null));
 
     assertThatThrownBy(
             () ->
                 assetService.checkin(
                     assetId,
                     new AssetCheckinRequest(
-                        UUID.randomUUID(), CheckoutCondition.DAMAGED, null, employee.getId())))
+                        returnLocation, CheckoutCondition.DAMAGED, null, employee.getId())))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("notes are required");
 
@@ -188,7 +195,7 @@ class AssetReservationLifecycleIntegrationTest {
         assetService.checkin(
             assetId,
             new AssetCheckinRequest(
-                UUID.randomUUID(), CheckoutCondition.DAMAGED, "Cracked display", employee.getId()));
+                returnLocation, CheckoutCondition.DAMAGED, "Cracked display", employee.getId()));
 
     assertThat(response.status()).isEqualTo(AssetStatus.MAINTENANCE);
     assertThat(response.checkedOutToId()).isNull();
@@ -196,14 +203,14 @@ class AssetReservationLifecycleIntegrationTest {
 
   @Test
   void reservationsDoNotChangeAssetStateAndCancellationFreesTheWindow() {
-    UUID assetId = createAsset("Reservable laptop", AssetStatus.AVAILABLE, UUID.randomUUID());
+    UUID locationId = location("Reservation");
+    UUID assetId = createAsset("Reservable laptop", AssetStatus.AVAILABLE, locationId);
     Instant from = futureDays(5);
     Instant to = futureDays(7);
 
     ReservationResponse first =
         reservationService.reserve(
-            assetId,
-            new ReservationRequest(employee.getId(), UUID.randomUUID(), from, to, "Onboarding"));
+            assetId, new ReservationRequest(employee.getId(), locationId, from, to, "Onboarding"));
 
     assertThat(first.status()).isEqualTo(ReservationStatus.RESERVED);
     assertThat(assetRepository.findById(assetId).orElseThrow().getStatus())
@@ -215,7 +222,7 @@ class AssetReservationLifecycleIntegrationTest {
                     assetId,
                     new ReservationRequest(
                         secondEmployee.getId(),
-                        UUID.randomUUID(),
+                        locationId,
                         from.plus(1, ChronoUnit.DAYS),
                         to.plus(1, ChronoUnit.DAYS),
                         null)))
@@ -230,7 +237,7 @@ class AssetReservationLifecycleIntegrationTest {
             assetId,
             new ReservationRequest(
                 secondEmployee.getId(),
-                UUID.randomUUID(),
+                locationId,
                 from.plus(1, ChronoUnit.DAYS),
                 to.plus(1, ChronoUnit.DAYS),
                 null));
@@ -240,8 +247,8 @@ class AssetReservationLifecycleIntegrationTest {
   @Test
   void reservationFulfillmentHonorsStartEndWindowAndMarksReservationFulfilled() {
     UUID assetId =
-        createAsset("Reservation checkout laptop", AssetStatus.AVAILABLE, UUID.randomUUID());
-    UUID locationId = UUID.randomUUID();
+        createAsset("Reservation checkout laptop", AssetStatus.AVAILABLE, location("Fulfillment"));
+    UUID locationId = location("Fulfillment pickup");
     ReservationResponse expiredReservation =
         reservationService.reserve(
             assetId,
@@ -319,7 +326,8 @@ class AssetReservationLifecycleIntegrationTest {
 
   @Test
   void availabilityAccountsForReservedWindowsAndActiveCheckout() {
-    UUID assetId = createAsset("Availability laptop", AssetStatus.AVAILABLE, UUID.randomUUID());
+    UUID locationId = location("Availability");
+    UUID assetId = createAsset("Availability laptop", AssetStatus.AVAILABLE, locationId);
     Instant from = futureDays(8);
     Instant to = futureDays(10);
 
@@ -327,18 +335,19 @@ class AssetReservationLifecycleIntegrationTest {
     assertThat(open.available()).isTrue();
 
     reservationService.reserve(
-        assetId, new ReservationRequest(employee.getId(), UUID.randomUUID(), from, to, null));
+        assetId, new ReservationRequest(employee.getId(), locationId, from, to, null));
     AvailabilityResponse reserved =
         reservationService.availability(assetId, from.plus(1, ChronoUnit.DAYS), to);
     assertThat(reserved.available()).isFalse();
     assertThat(reserved.conflictingReservations()).hasSize(1);
 
     UUID checkedOutAssetId =
-        createAsset("Checked out availability laptop", AssetStatus.AVAILABLE, UUID.randomUUID());
+        createAsset("Checked out availability laptop", AssetStatus.AVAILABLE, location("Checkout"));
+    UUID checkoutLocation = location("Availability checkout");
     assetService.checkout(
         checkedOutAssetId,
         new AssetCheckoutRequest(
-            employee.getId(), UUID.randomUUID(), futureDays(3), null, null, null));
+            employee.getId(), checkoutLocation, futureDays(3), null, null, null));
 
     AvailabilityResponse checkedOut =
         reservationService.availability(
@@ -375,6 +384,12 @@ class AssetReservationLifecycleIntegrationTest {
             role,
             "password-hash",
             UserStatus.ACTIVE));
+  }
+
+  private UUID location(String name) {
+    Location location = new Location(unique(name));
+    location.update(unique(name), null, null, null, null, null);
+    return locationRepository.saveAndFlush(location).getId();
   }
 
   private Instant futureDays(long days) {
