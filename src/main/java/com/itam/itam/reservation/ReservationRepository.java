@@ -18,6 +18,11 @@ public interface ReservationRepository
   Optional<Reservation> findByAssetIdAndId(UUID assetId, UUID id);
 
   /** Checks whether a requested window overlaps an existing reservation for the asset. */
-  boolean existsByAssetIdAndDateFromBeforeAndDateToAfter(
-      UUID assetId, Instant dateTo, Instant dateFrom);
+  boolean existsByAssetIdAndStatusAndDateFromBeforeAndDateToAfter(
+      UUID assetId, ReservationStatus status, Instant dateTo, Instant dateFrom);
+
+  List<Reservation> findAllByAssetIdAndStatusAndDateFromBeforeAndDateToAfter(
+      UUID assetId, ReservationStatus status, Instant dateTo, Instant dateFrom);
+
+  List<Reservation> findAllByStatusAndDateFromBefore(ReservationStatus status, Instant now);
 }

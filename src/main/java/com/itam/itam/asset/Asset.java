@@ -158,28 +158,29 @@ public class Asset extends TenantScopedEntity {
   }
 
   /** Moves this asset into checked-out state with the supplied recipient and checkout window. */
-  public void checkout(UUID checkedOutToId, Instant checkoutFrom, Instant checkoutUntil) {
+  public void checkout(
+      UUID checkedOutToId, UUID locationId, Instant checkoutFrom, Instant checkoutUntil) {
     AssetStateMachine.requireCanCheckout(status);
     this.checkedOutToId = checkedOutToId;
+    this.locationId = locationId;
     this.checkoutFrom = checkoutFrom;
     this.checkoutUntil = checkoutUntil;
     this.status = AssetStatus.CHECKED_OUT;
   }
 
-  /** Reserves this asset for the supplied time window when lifecycle rules allow it. */
-  public void reserve(Instant dateFrom, Instant dateTo) {
-    AssetStateMachine.requireCanReserve(status, checkoutFrom, checkoutUntil, dateFrom, dateTo);
-    if (status == AssetStatus.AVAILABLE) {
-      status = AssetStatus.RESERVED;
-    }
+  /** Ensures this asset may accept a reservation without mutating its lifecycle state. */
+  public void ensureCanReserve() {
+    AssetStateMachine.requireCanReserve(status);
   }
 
-  /** Returns this asset to available inventory and clears checkout metadata. */
-  public void checkin() {
+  /** Returns this asset from checkout and clears checkout metadata. */
+  public void checkin(UUID returnLocationId, CheckoutCondition condition) {
     AssetStateMachine.requireCanCheckin(status);
+    locationId = returnLocationId;
     checkedOutToId = null;
     checkoutFrom = null;
     checkoutUntil = null;
-    status = AssetStatus.AVAILABLE;
+    status =
+        condition == CheckoutCondition.DAMAGED ? AssetStatus.MAINTENANCE : AssetStatus.AVAILABLE;
   }
 }

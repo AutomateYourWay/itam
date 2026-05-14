@@ -4,7 +4,6 @@ package com.itam.itam.asset;
 public enum AssetStatus {
   AVAILABLE,
   CHECKED_OUT,
-  RESERVED,
-  REPAIR,
+  MAINTENANCE,
   RETIRED
 }

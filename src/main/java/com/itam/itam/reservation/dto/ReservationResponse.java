@@ -1,6 +1,7 @@
 package com.itam.itam.reservation.dto;
 
 import com.itam.itam.reservation.Reservation;
+import com.itam.itam.reservation.ReservationStatus;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ public record ReservationResponse(
     Instant dateFrom,
     Instant dateTo,
     String comments,
+    ReservationStatus status,
     Instant createdAt,
     Instant updatedAt) {
 
@@ -28,6 +30,7 @@ public record ReservationResponse(
         reservation.getDateFrom(),
         reservation.getDateTo(),
         reservation.getComments(),
+        reservation.getStatus(),
         reservation.getCreatedAt(),
         reservation.getUpdatedAt());
   }

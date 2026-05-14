@@ -1,15 +1,23 @@
 package com.itam.itam.asset;
 
+import com.itam.itam.asset.dto.AssetCheckinRequest;
 import com.itam.itam.asset.dto.AssetCheckoutRequest;
 import com.itam.itam.asset.dto.AssetRequest;
 import com.itam.itam.asset.dto.AssetResponse;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
+import com.itam.itam.common.notification.NotificationService;
+import com.itam.itam.reservation.Reservation;
 import com.itam.itam.reservation.ReservationRepository;
+import com.itam.itam.reservation.ReservationStatus;
+import com.itam.itam.user.User;
+import com.itam.itam.user.UserRepository;
+import com.itam.itam.user.UserRole;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,18 +31,34 @@ public class AssetServiceImpl implements AssetService {
 
   private final AssetRepository assetRepository;
   private final ReservationRepository reservationRepository;
+  private final UserRepository userRepository;
+  private final NotificationService notificationService;
   private final Clock clock;
 
   @Autowired
   public AssetServiceImpl(
-      AssetRepository assetRepository, ReservationRepository reservationRepository) {
-    this(assetRepository, reservationRepository, Clock.systemUTC());
+      AssetRepository assetRepository,
+      ReservationRepository reservationRepository,
+      UserRepository userRepository,
+      NotificationService notificationService) {
+    this(
+        assetRepository,
+        reservationRepository,
+        userRepository,
+        notificationService,
+        Clock.systemUTC());
   }
 
   AssetServiceImpl(
-      AssetRepository assetRepository, ReservationRepository reservationRepository, Clock clock) {
+      AssetRepository assetRepository,
+      ReservationRepository reservationRepository,
+      UserRepository userRepository,
+      NotificationService notificationService,
+      Clock clock) {
     this.assetRepository = assetRepository;
     this.reservationRepository = reservationRepository;
+    this.userRepository = userRepository;
+    this.notificationService = notificationService;
     this.clock = clock;
   }
 
@@ -79,29 +103,60 @@ public class AssetServiceImpl implements AssetService {
     assetRepository.delete(findAsset(id));
   }
 
-  /** Checks out an asset using defaults for missing checkout dates. */
+  /** Checks out an available asset from today until the requested return date. */
   @Override
   @Transactional
   public AssetResponse checkout(UUID id, AssetCheckoutRequest request) {
     Asset asset = findAsset(id);
     Instant now = Instant.now(clock);
-    Instant checkoutFrom = request.checkoutFrom() == null ? now : request.checkoutFrom();
-    Instant checkoutUntil =
-        request.checkoutUntil() == null ? now.plus(Duration.ofDays(7)) : request.checkoutUntil();
-    if (!checkoutUntil.isAfter(checkoutFrom)) {
-      throw new BadRequestException("checkoutUntil must be after checkoutFrom");
+    ensureUserExists(request.checkedOutToId());
+    UUID performedById =
+        request.performedById() == null ? request.checkedOutToId() : request.performedById();
+    User performer = ensureUserExists(performedById);
+    ensureCanPerformCheckout(request.checkedOutToId(), performedById, performer);
+    if (!returnDateIsAfterToday(request.checkoutUntil(), now)) {
+      throw new BadRequestException("checkoutUntil must be after today's date");
     }
-    ensureNoReservationOverlapsCheckout(id, checkoutFrom, checkoutUntil);
-    asset.checkout(request.checkedOutToId(), checkoutFrom, checkoutUntil);
+    Reservation reservation = resolveReservation(id, request.reservationId(), now);
+    ensureNoReservationOverlapsCheckout(id, now, request.checkoutUntil(), reservation);
+    asset.checkout(request.checkedOutToId(), request.locationId(), now, request.checkoutUntil());
+    if (reservation != null) {
+      reservation.fulfill();
+    }
     return AssetResponse.from(asset);
   }
 
-  /** Checks in a checked-out asset and clears checkout metadata. */
+  private boolean returnDateIsAfterToday(Instant checkoutUntil, Instant now) {
+    LocalDate today = LocalDate.ofInstant(now, ZoneOffset.UTC);
+    LocalDate returnDate = LocalDate.ofInstant(checkoutUntil, ZoneOffset.UTC);
+    return returnDate.isAfter(today);
+  }
+
+  /** Checks in a checked-out asset and records return condition/location. */
   @Override
   @Transactional
-  public AssetResponse checkin(UUID id) {
+  public AssetResponse checkin(UUID id, AssetCheckinRequest request) {
     Asset asset = findAsset(id);
-    asset.checkin();
+    if (asset.getStatus() != AssetStatus.CHECKED_OUT) {
+      throw new ConflictException(
+          "Asset cannot be checked in from status " + asset.getStatus() + ". Expected CHECKED_OUT");
+    }
+    AssetCheckinRequest safeRequest =
+        request == null ? new AssetCheckinRequest(null, null, null, null) : request;
+    CheckoutCondition condition =
+        safeRequest.condition() == null ? CheckoutCondition.GOOD : safeRequest.condition();
+    if (condition == CheckoutCondition.DAMAGED
+        && (safeRequest.notes() == null || safeRequest.notes().isBlank())) {
+      throw new BadRequestException("notes are required when condition is DAMAGED");
+    }
+    UUID returnLocationId =
+        safeRequest.returnLocationId() == null
+            ? asset.getLocationId()
+            : safeRequest.returnLocationId();
+    asset.checkin(returnLocationId, condition);
+    if (condition == CheckoutCondition.DAMAGED) {
+      notificationService.assetReturnedDamaged(asset);
+    }
     return AssetResponse.from(asset);
   }
 
@@ -126,11 +181,56 @@ public class AssetServiceImpl implements AssetService {
     }
   }
 
-  /** Prevents checking out an asset during a reserved time window. */
+  private User ensureUserExists(UUID userId) {
+    return userRepository
+        .findById(userId)
+        .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+  }
+
+  private void ensureCanPerformCheckout(UUID checkedOutToId, UUID performedById, User performer) {
+    if (checkedOutToId.equals(performedById)) {
+      return;
+    }
+    if (performer.getRole() != UserRole.ADMIN && performer.getRole() != UserRole.MANAGER) {
+      throw new ConflictException(
+          "Only an admin or manager can check out on behalf of another user");
+    }
+  }
+
+  private Reservation resolveReservation(UUID assetId, UUID reservationId, Instant now) {
+    if (reservationId == null) {
+      return null;
+    }
+    Reservation reservation =
+        reservationRepository
+            .findByAssetIdAndId(assetId, reservationId)
+            .orElseThrow(
+                () -> new ResourceNotFoundException("Reservation not found: " + reservationId));
+    if (!reservation.isReserved()) {
+      throw new ConflictException("Only RESERVED reservations can be fulfilled");
+    }
+    if (now.isBefore(reservation.getDateFrom())) {
+      throw new ConflictException("Reservation cannot be fulfilled before its start date");
+    }
+    if (!now.isBefore(reservation.getDateTo())) {
+      throw new ConflictException("Reservation cannot be fulfilled after its end date has passed");
+    }
+    return reservation;
+  }
+
+  /** Prevents checking out an asset during another reserved time window. */
   private void ensureNoReservationOverlapsCheckout(
-      UUID assetId, Instant checkoutFrom, Instant checkoutUntil) {
-    if (reservationRepository.existsByAssetIdAndDateFromBeforeAndDateToAfter(
-        assetId, checkoutUntil, checkoutFrom)) {
+      UUID assetId, Instant checkoutFrom, Instant checkoutUntil, Reservation reservationToFulfill) {
+    List<Reservation> conflicts =
+        reservationRepository.findAllByAssetIdAndStatusAndDateFromBeforeAndDateToAfter(
+            assetId, ReservationStatus.RESERVED, checkoutUntil, checkoutFrom);
+    boolean hasBlockingConflict =
+        conflicts.stream()
+            .anyMatch(
+                reservation ->
+                    reservationToFulfill == null
+                        || !reservation.getId().equals(reservationToFulfill.getId()));
+    if (hasBlockingConflict) {
       throw new ConflictException("Asset is reserved during the requested checkout window");
     }
   }

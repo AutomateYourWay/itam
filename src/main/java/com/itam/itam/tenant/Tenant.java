@@ -18,6 +18,9 @@ public class Tenant extends BaseEntity {
   @Column(nullable = false)
   private String subdomain;
 
+  @Column(nullable = false)
+  private int overdueEscalationDays = 3;
+
   private String subscriptionId;
 
   private String legalName;
@@ -64,6 +67,10 @@ public class Tenant extends BaseEntity {
 
   public String getSubscriptionId() {
     return subscriptionId;
+  }
+
+  public int getOverdueEscalationDays() {
+    return overdueEscalationDays;
   }
 
   public String getLegalName() {
@@ -114,6 +121,7 @@ public class Tenant extends BaseEntity {
   public void update(
       String name,
       String subdomain,
+      Integer overdueEscalationDays,
       String subscriptionId,
       String legalName,
       String registrationNumber,
@@ -128,6 +136,7 @@ public class Tenant extends BaseEntity {
       String description) {
     this.name = name;
     this.subdomain = subdomain;
+    this.overdueEscalationDays = overdueEscalationDays == null ? 3 : overdueEscalationDays;
     this.subscriptionId = subscriptionId;
     this.legalName = legalName;
     this.registrationNumber = registrationNumber;

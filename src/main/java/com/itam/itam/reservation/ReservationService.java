@@ -1,8 +1,10 @@
 package com.itam.itam.reservation;
 
+import com.itam.itam.reservation.dto.AvailabilityResponse;
 import com.itam.itam.reservation.dto.ReservationFilter;
 import com.itam.itam.reservation.dto.ReservationRequest;
 import com.itam.itam.reservation.dto.ReservationResponse;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,4 +22,8 @@ public interface ReservationService {
 
   /** Reserves an asset for a user and time window. */
   ReservationResponse reserve(UUID assetId, ReservationRequest request);
+
+  ReservationResponse cancel(UUID assetId, UUID reservationId);
+
+  AvailabilityResponse availability(UUID assetId, Instant dateFrom, Instant dateTo);
 }

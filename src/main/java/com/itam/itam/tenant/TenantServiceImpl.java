@@ -83,6 +83,7 @@ public class TenantServiceImpl implements TenantService {
     tenant.update(
         request.name(),
         request.subdomain(),
+        request.overdueEscalationDays(),
         request.subscriptionId(),
         request.legalName(),
         request.registrationNumber(),

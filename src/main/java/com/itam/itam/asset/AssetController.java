@@ -1,5 +1,6 @@
 package com.itam.itam.asset;
 
+import com.itam.itam.asset.dto.AssetCheckinRequest;
 import com.itam.itam.asset.dto.AssetCheckoutRequest;
 import com.itam.itam.asset.dto.AssetRequest;
 import com.itam.itam.asset.dto.AssetResponse;
@@ -60,19 +61,28 @@ public class AssetController {
     return assetService.update(id, request);
   }
 
-  /** Checks out an available or reserved asset to a user for a time window. */
+  /** Checks out an available asset to a user until the requested return date. */
   @PostMapping("/{id}/checkout")
-  @Operation(summary = "Check out an asset")
+  @Operation(
+      summary = "Check out an asset",
+      description =
+          "Checks out an AVAILABLE asset. The checkout start is always the current server time. "
+              + "The return timestamp must be after today's UTC date and must not overlap active reservations. "
+              + "When reservationId is supplied, the reservation is fulfilled on success.")
   public AssetResponse checkout(
       @PathVariable UUID id, @Valid @RequestBody AssetCheckoutRequest request) {
     return assetService.checkout(id, request);
   }
 
-  /** Checks in a checked-out asset and returns it to available inventory. */
+  /** Checks in a checked-out asset and returns it to available inventory or maintenance. */
   @PostMapping("/{id}/checkin")
-  @Operation(summary = "Check in an asset")
-  public AssetResponse checkin(@PathVariable UUID id) {
-    return assetService.checkin(id);
+  @Operation(
+      summary = "Check in an asset",
+      description =
+          "Checks in a CHECKED_OUT asset. GOOD returns it to AVAILABLE; DAMAGED requires notes and moves it to MAINTENANCE.")
+  public AssetResponse checkin(
+      @PathVariable UUID id, @RequestBody(required = false) AssetCheckinRequest request) {
+    return assetService.checkin(id, request);
   }
 
   /** Deletes an asset from the current tenant scope. */
