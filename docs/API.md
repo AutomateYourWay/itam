@@ -413,6 +413,81 @@ DELETE /v1/assets/{id}
 X-Tenant-Id: <tenant UUID>
 ```
 
+## CSV Import/Export
+
+CSV workflows are generic by model. Assets are available as the `assets` model, and future models can be added by registering another CSV adapter.
+
+Imports are two-phase and stateless:
+
+1. Upload the CSV to preview with the frontend-defined column mapping.
+2. When the user clicks Save, submit the same CSV and mapping to the commit endpoint.
+
+The backend parses CSV with Apache Commons CSV, validates every row before writing, and commits only when the complete file is valid.
+
+### List CSV Fields
+
+```http
+GET /v1/csv/assets/fields
+X-Tenant-Id: <tenant UUID>
+```
+
+### Preview Asset Import
+
+```http
+POST /v1/csv/assets/imports/preview
+Content-Type: multipart/form-data
+X-Tenant-Id: <tenant UUID>
+```
+
+Multipart parts:
+
+```text
+file: assets.csv
+options: application/json
+```
+
+```json
+{
+  "columns": {
+    "name": "Asset Name",
+    "ain": "AIN",
+    "status": "Status",
+    "locationId": "Location ID",
+    "purchasePrice": "Purchase Price"
+  },
+  "delimiter": ","
+}
+```
+
+The response includes row previews, valid/invalid counts, and all row errors. `status` supports `AVAILABLE`, `MAINTENANCE`, and `RETIRED` for imports. Use the checkout endpoint for `CHECKED_OUT`.
+
+### Commit Asset Import
+
+```http
+POST /v1/csv/assets/imports
+Content-Type: multipart/form-data
+X-Tenant-Id: <tenant UUID>
+```
+
+Uses the same multipart shape as preview. If any row is invalid, no assets are created and the response returns the errors. If all rows are valid, assets are created in batches.
+
+### Export Assets
+
+```http
+POST /v1/csv/assets/exports
+Content-Type: application/json
+Accept: text/csv
+X-Tenant-Id: <tenant UUID>
+```
+
+```json
+{
+  "columns": ["name", "ain", "status", "locationId", "purchasePrice"]
+}
+```
+
+The response is a streamed CSV attachment containing only the selected columns.
+
 ## Reservations
 
 Reservations are tenant-scoped.
