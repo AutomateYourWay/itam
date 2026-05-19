@@ -8,6 +8,7 @@ import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
 import com.itam.itam.common.notification.NotificationService;
+import com.itam.itam.location.LocationRepository;
 import com.itam.itam.reservation.Reservation;
 import com.itam.itam.reservation.ReservationRepository;
 import com.itam.itam.reservation.ReservationStatus;
@@ -32,6 +33,7 @@ public class AssetServiceImpl implements AssetService {
   private final AssetRepository assetRepository;
   private final ReservationRepository reservationRepository;
   private final UserRepository userRepository;
+  private final LocationRepository locationRepository;
   private final NotificationService notificationService;
   private final Clock clock;
 
@@ -40,11 +42,13 @@ public class AssetServiceImpl implements AssetService {
       AssetRepository assetRepository,
       ReservationRepository reservationRepository,
       UserRepository userRepository,
+      LocationRepository locationRepository,
       NotificationService notificationService) {
     this(
         assetRepository,
         reservationRepository,
         userRepository,
+        locationRepository,
         notificationService,
         Clock.systemUTC());
   }
@@ -53,11 +57,13 @@ public class AssetServiceImpl implements AssetService {
       AssetRepository assetRepository,
       ReservationRepository reservationRepository,
       UserRepository userRepository,
+      LocationRepository locationRepository,
       NotificationService notificationService,
       Clock clock) {
     this.assetRepository = assetRepository;
     this.reservationRepository = reservationRepository;
     this.userRepository = userRepository;
+    this.locationRepository = locationRepository;
     this.notificationService = notificationService;
     this.clock = clock;
   }
@@ -80,6 +86,7 @@ public class AssetServiceImpl implements AssetService {
   public AssetResponse create(AssetRequest request) {
     ensureCreateStatusAllowed(request.status());
     ensureAinAvailable(request.ain(), null);
+    ensureLocationExists(request.locationId());
     Asset asset = new Asset(request.name(), request.status());
     apply(asset, request);
     return AssetResponse.from(assetRepository.save(asset));
@@ -92,6 +99,7 @@ public class AssetServiceImpl implements AssetService {
     Asset asset = findAsset(id);
     ensureAinAvailable(request.ain(), id);
     ensureGenericStatusUpdateAllowed(asset, request.status());
+    ensureLocationExists(request.locationId());
     apply(asset, request);
     return AssetResponse.from(asset);
   }
@@ -110,6 +118,7 @@ public class AssetServiceImpl implements AssetService {
     Asset asset = findAsset(id);
     Instant now = Instant.now(clock);
     ensureUserExists(request.checkedOutToId());
+    ensureLocationExists(request.locationId());
     UUID performedById =
         request.performedById() == null ? request.checkedOutToId() : request.performedById();
     User performer = ensureUserExists(performedById);
@@ -153,6 +162,7 @@ public class AssetServiceImpl implements AssetService {
         safeRequest.returnLocationId() == null
             ? asset.getLocationId()
             : safeRequest.returnLocationId();
+    ensureLocationExists(returnLocationId);
     asset.checkin(returnLocationId, condition);
     if (condition == CheckoutCondition.DAMAGED) {
       notificationService.assetReturnedDamaged(asset);
@@ -185,6 +195,12 @@ public class AssetServiceImpl implements AssetService {
     return userRepository
         .findById(userId)
         .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+  }
+
+  private void ensureLocationExists(UUID locationId) {
+    if (locationId != null && !locationRepository.existsById(locationId)) {
+      throw new ResourceNotFoundException("Location not found: " + locationId);
+    }
   }
 
   private void ensureCanPerformCheckout(UUID checkedOutToId, UUID performedById, User performer) {

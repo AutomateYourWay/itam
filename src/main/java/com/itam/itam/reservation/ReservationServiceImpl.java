@@ -6,6 +6,7 @@ import com.itam.itam.asset.AssetStatus;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
+import com.itam.itam.location.LocationRepository;
 import com.itam.itam.reservation.dto.AvailabilityResponse;
 import com.itam.itam.reservation.dto.ReservationFilter;
 import com.itam.itam.reservation.dto.ReservationRequest;
@@ -29,24 +30,33 @@ public class ReservationServiceImpl implements ReservationService {
   private final ReservationRepository reservationRepository;
   private final AssetRepository assetRepository;
   private final UserRepository userRepository;
+  private final LocationRepository locationRepository;
   private final Clock clock;
 
   @Autowired
   public ReservationServiceImpl(
       ReservationRepository reservationRepository,
       AssetRepository assetRepository,
-      UserRepository userRepository) {
-    this(reservationRepository, assetRepository, userRepository, Clock.systemUTC());
+      UserRepository userRepository,
+      LocationRepository locationRepository) {
+    this(
+        reservationRepository,
+        assetRepository,
+        userRepository,
+        locationRepository,
+        Clock.systemUTC());
   }
 
   ReservationServiceImpl(
       ReservationRepository reservationRepository,
       AssetRepository assetRepository,
       UserRepository userRepository,
+      LocationRepository locationRepository,
       Clock clock) {
     this.reservationRepository = reservationRepository;
     this.assetRepository = assetRepository;
     this.userRepository = userRepository;
+    this.locationRepository = locationRepository;
     this.clock = clock;
   }
 
@@ -79,6 +89,7 @@ public class ReservationServiceImpl implements ReservationService {
   public ReservationResponse reserve(UUID assetId, ReservationRequest request) {
     Asset asset = ensureAssetExists(assetId);
     ensureUserExists(request.userId());
+    ensureLocationExists(request.locationId());
     ensureValidWindow(request.dateFrom(), request.dateTo());
     asset.ensureCanReserve();
     ensureNoActiveCheckoutOverlap(assetId, request.dateFrom(), request.dateTo());
@@ -142,6 +153,12 @@ public class ReservationServiceImpl implements ReservationService {
     userRepository
         .findById(userId)
         .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+  }
+
+  private void ensureLocationExists(UUID locationId) {
+    if (!locationRepository.existsById(locationId)) {
+      throw new ResourceNotFoundException("Location not found: " + locationId);
+    }
   }
 
   private Reservation findReservation(UUID assetId, UUID reservationId) {

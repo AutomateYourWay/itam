@@ -2,10 +2,20 @@ package com.itam.itam.tenant;
 
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
+import com.itam.itam.common.tenant.TenantContext;
 import com.itam.itam.tenant.dto.TenantRequest;
 import com.itam.itam.tenant.dto.TenantResponse;
+import com.itam.itam.tenant.dto.TenantSignupRequest;
+import com.itam.itam.tenant.dto.TenantSignupResponse;
+import com.itam.itam.user.User;
+import com.itam.itam.user.UserRepository;
+import com.itam.itam.user.UserRole;
+import com.itam.itam.user.UserStatus;
+import com.itam.itam.user.dto.UserResponse;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,9 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class TenantServiceImpl implements TenantService {
 
   private final TenantRepository tenantRepository;
+  private final UserRepository userRepository;
+  private final PasswordEncoder passwordEncoder;
 
-  public TenantServiceImpl(TenantRepository tenantRepository) {
+  public TenantServiceImpl(
+      TenantRepository tenantRepository,
+      UserRepository userRepository,
+      PasswordEncoder passwordEncoder) {
     this.tenantRepository = tenantRepository;
+    this.userRepository = userRepository;
+    this.passwordEncoder = passwordEncoder;
   }
 
   @Override
@@ -41,6 +58,54 @@ public class TenantServiceImpl implements TenantService {
         new Tenant(request.name(), request.subdomain(), request.subscriptionId(), request.status());
     apply(tenant, request);
     return TenantResponse.from(tenantRepository.save(tenant));
+  }
+
+  @Override
+  @Transactional
+  /** Creates a tenant and its first active admin user. */
+  public TenantSignupResponse signup(TenantSignupRequest request) {
+    ensureSubdomainAvailable(request.subdomain(), null);
+    Tenant tenant =
+        tenantRepository.saveAndFlush(
+            new Tenant(request.companyName(), request.subdomain(), null, TenantStatus.ACTIVE));
+
+    Optional<Tenant> previousTenant = TenantContext.getTenant();
+    try {
+      TenantContext.setTenant(tenant);
+      String passwordHash = passwordEncoder.encode(request.password());
+      User user =
+          new User(
+              request.firstName(),
+              request.lastName(),
+              request.email(),
+              UserRole.ADMIN,
+              passwordHash,
+              UserStatus.ACTIVE);
+      user.update(
+          request.firstName(),
+          request.lastName(),
+          null,
+          request.email(),
+          UserRole.ADMIN,
+          null,
+          request.phone(),
+          passwordHash,
+          null,
+          null,
+          null,
+          null,
+          UserStatus.ACTIVE,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null);
+      return new TenantSignupResponse(
+          TenantResponse.from(tenant), UserResponse.from(userRepository.save(user)));
+    } finally {
+      previousTenant.ifPresentOrElse(TenantContext::setTenant, TenantContext::clear);
+    }
   }
 
   @Override

@@ -2,6 +2,8 @@ package com.itam.itam.tenant;
 
 import com.itam.itam.tenant.dto.TenantRequest;
 import com.itam.itam.tenant.dto.TenantResponse;
+import com.itam.itam.tenant.dto.TenantSignupRequest;
+import com.itam.itam.tenant.dto.TenantSignupResponse;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,6 +18,9 @@ public interface TenantService {
 
   /** Creates a tenant after enforcing subdomain uniqueness. */
   TenantResponse create(TenantRequest request);
+
+  /** Signs up a tenant and creates the first admin user. */
+  TenantSignupResponse signup(TenantSignupRequest request);
 
   /** Updates an existing tenant after enforcing subdomain uniqueness. */
   TenantResponse update(UUID id, TenantRequest request);

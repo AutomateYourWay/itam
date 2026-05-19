@@ -2,6 +2,8 @@ package com.itam.itam.tenant;
 
 import com.itam.itam.tenant.dto.TenantRequest;
 import com.itam.itam.tenant.dto.TenantResponse;
+import com.itam.itam.tenant.dto.TenantSignupRequest;
+import com.itam.itam.tenant.dto.TenantSignupResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -50,6 +52,16 @@ public class TenantController {
   public ResponseEntity<TenantResponse> create(@Valid @RequestBody TenantRequest request) {
     TenantResponse response = tenantService.create(request);
     return ResponseEntity.created(URI.create("/api/tenants/" + response.id())).body(response);
+  }
+
+  @PostMapping("/signup")
+  @Operation(summary = "Sign up a tenant")
+  /** Creates a tenant and the tenant's first active admin user. */
+  public ResponseEntity<TenantSignupResponse> signup(
+      @Valid @RequestBody TenantSignupRequest request) {
+    TenantSignupResponse response = tenantService.signup(request);
+    return ResponseEntity.created(URI.create("/api/tenants/" + response.tenant().id()))
+        .body(response);
   }
 
   @PutMapping("/{id}")
