@@ -30,3 +30,13 @@ springdoc:
     path: /swagger-ui.html
     operations-sorter: method
     tags-sorter: alpha
+
+itam:
+  security:
+    jwt:
+      secret: ${ITAM_JWT_SECRET}
+      issuer: ${ITAM_JWT_ISSUER:itam-api}
+      audience: ${ITAM_JWT_AUDIENCE:itam-react}
+      access-token-ttl: ${ITAM_JWT_ACCESS_TOKEN_TTL:PT15M}
+    cors:
+      allowed-origins: ${ITAM_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}

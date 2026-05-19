@@ -9,3 +9,13 @@ spring:
       ddl-auto: create-drop
   flyway:
     enabled: false
+
+itam:
+  security:
+    jwt:
+      secret: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      issuer: itam-api-test
+      audience: itam-react-test
+      access-token-ttl: PT15M
+    cors:
+      allowed-origins: http://localhost:3000,http://localhost:5173
