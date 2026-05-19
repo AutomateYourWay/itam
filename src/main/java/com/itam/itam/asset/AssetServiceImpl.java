@@ -21,7 +21,6 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,31 +38,13 @@ public class AssetServiceImpl implements AssetService {
     private final NotificationService notificationService;
     private final Clock clock;
 
-    @Autowired
     public AssetServiceImpl(
-            AssetRepository assetRepository,
-            ReservationRepository reservationRepository,
-            UserRepository userRepository,
-            LocationRepository locationRepository,
-            NotificationService notificationService
-    ) {
-        this(
-                assetRepository,
-                reservationRepository,
-                userRepository,
-                locationRepository,
-                notificationService,
-                Clock.systemUTC()
-        );
-    }
-
-    AssetServiceImpl(
-            AssetRepository assetRepository,
-            ReservationRepository reservationRepository,
-            UserRepository userRepository,
-            LocationRepository locationRepository,
-            NotificationService notificationService,
-            Clock clock
+            final AssetRepository assetRepository,
+            final ReservationRepository reservationRepository,
+            final UserRepository userRepository,
+            final LocationRepository locationRepository,
+            final NotificationService notificationService,
+            final Clock clock
     ) {
         this.assetRepository = assetRepository;
         this.reservationRepository = reservationRepository;

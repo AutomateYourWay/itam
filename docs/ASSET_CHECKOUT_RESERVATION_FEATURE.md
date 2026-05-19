@@ -72,7 +72,7 @@ X-Tenant-Id: <tenant UUID>
 ### Check Out
 
 ```http
-POST /api/assets/{assetId}/checkout
+POST /api/v1/assets/{assetId}/checkout
 Content-Type: application/json
 ```
 
@@ -88,7 +88,7 @@ Request:
 }
 ```
 
-Success response is `AssetResponse`. Important fields:
+Success response wraps `AssetResponse` in the standard API envelope. Important `data` fields:
 
 ```json
 {
@@ -112,7 +112,7 @@ Common failures:
 ### Check In
 
 ```http
-POST /api/assets/{assetId}/checkin
+POST /api/v1/assets/{assetId}/checkin
 Content-Type: application/json
 ```
 
@@ -146,7 +146,7 @@ Common failures:
 ### Reserve
 
 ```http
-POST /api/assets/{assetId}/reservations
+POST /api/v1/assets/{assetId}/reservations
 Content-Type: application/json
 ```
 
@@ -201,7 +201,7 @@ On success:
 ### Cancel Reservation
 
 ```http
-POST /api/assets/{assetId}/reservations/{reservationId}/cancel
+POST /api/v1/assets/{assetId}/reservations/{reservationId}/cancel
 ```
 
 Only `RESERVED` reservations can be cancelled.
@@ -209,7 +209,7 @@ Only `RESERVED` reservations can be cancelled.
 ### Availability
 
 ```http
-GET /api/assets/{assetId}/availability?dateFrom=2026-05-24T09:00:00Z&dateTo=2026-05-26T17:00:00Z
+GET /api/v1/assets/{assetId}/availability?dateFrom=2026-05-24T09:00:00Z&dateTo=2026-05-26T17:00:00Z
 ```
 
 Response:

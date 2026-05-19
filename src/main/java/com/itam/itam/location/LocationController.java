@@ -2,6 +2,7 @@ package com.itam.itam.location;
 
 import com.itam.itam.location.dto.LocationRequest;
 import com.itam.itam.location.dto.LocationResponse;
+import com.itam.itam.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -20,47 +21,50 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** REST API for tenant-scoped location management. */
 @RestController
-@RequestMapping("/locations")
+@RequestMapping("/v1/locations")
 @Tag(name = "Locations", description = "Tenant-scoped location management.")
 public class LocationController {
 
     private final LocationService locationService;
 
-    public LocationController(LocationService locationService) {
+    public LocationController(final LocationService locationService) {
         this.locationService = locationService;
     }
 
     @GetMapping
     @Operation(summary = "List locations")
-    public List<LocationResponse> list() {
-        return locationService.list();
+    public ApiResponse<List<LocationResponse>> list() {
+        return ApiResponse.success(locationService.list());
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Get a location")
-    public LocationResponse get(@PathVariable UUID id) {
-        return locationService.get(id);
+    public ApiResponse<LocationResponse> get(@PathVariable final UUID id) {
+        return ApiResponse.success(locationService.get(id));
     }
 
     @PostMapping
     @Operation(summary = "Create a location")
-    public ResponseEntity<LocationResponse> create(@Valid @RequestBody LocationRequest request) {
-        LocationResponse response = locationService.create(request);
-        return ResponseEntity.created(URI.create("/api/locations/" + response.id())).body(response);
+    public ResponseEntity<ApiResponse<LocationResponse>> create(
+            @Valid @RequestBody final LocationRequest request
+    ) {
+        final LocationResponse response = locationService.create(request);
+        return ResponseEntity.created(URI.create("/api/v1/locations/" + response.id()))
+                .body(ApiResponse.success(response));
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Update a location")
-    public LocationResponse update(
-            @PathVariable UUID id,
-            @Valid @RequestBody LocationRequest request
+    public ApiResponse<LocationResponse> update(
+            @PathVariable final UUID id,
+            @Valid @RequestBody final LocationRequest request
     ) {
-        return locationService.update(id, request);
+        return ApiResponse.success(locationService.update(id, request));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a location")
-    public ResponseEntity<Void> delete(@PathVariable UUID id) {
+    public ResponseEntity<Void> delete(@PathVariable final UUID id) {
         locationService.delete(id);
         return ResponseEntity.noContent().build();
     }

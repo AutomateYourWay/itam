@@ -16,7 +16,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -36,28 +35,12 @@ public class ReservationServiceImpl implements ReservationService {
     private final LocationRepository locationRepository;
     private final Clock clock;
 
-    @Autowired
     public ReservationServiceImpl(
-            ReservationRepository reservationRepository,
-            AssetRepository assetRepository,
-            UserRepository userRepository,
-            LocationRepository locationRepository
-    ) {
-        this(
-                reservationRepository,
-                assetRepository,
-                userRepository,
-                locationRepository,
-                Clock.systemUTC()
-        );
-    }
-
-    ReservationServiceImpl(
-            ReservationRepository reservationRepository,
-            AssetRepository assetRepository,
-            UserRepository userRepository,
-            LocationRepository locationRepository,
-            Clock clock
+            final ReservationRepository reservationRepository,
+            final AssetRepository assetRepository,
+            final UserRepository userRepository,
+            final LocationRepository locationRepository,
+            final Clock clock
     ) {
         this.reservationRepository = reservationRepository;
         this.assetRepository = assetRepository;

@@ -4,6 +4,7 @@ import com.itam.itam.reservation.dto.AvailabilityResponse;
 import com.itam.itam.reservation.dto.ReservationFilter;
 import com.itam.itam.reservation.dto.ReservationRequest;
 import com.itam.itam.reservation.dto.ReservationResponse;
+import com.itam.itam.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -24,21 +25,21 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** REST API for tenant-scoped asset reservation operations. */
 @RestController
-@RequestMapping
+@RequestMapping("/v1")
 @Tag(name = "Reservations", description = "Tenant-scoped asset reservation management.")
 public class ReservationController {
 
     private final ReservationService reservationService;
 
-    public ReservationController(ReservationService reservationService) {
+    public ReservationController(final ReservationService reservationService) {
         this.reservationService = reservationService;
     }
 
     /** Returns reservations for an asset in the current tenant scope. */
     @GetMapping("/assets/{assetId}/reservations")
     @Operation(summary = "List asset reservations")
-    public List<ReservationResponse> listForAsset(@PathVariable UUID assetId) {
-        return reservationService.listForAsset(assetId);
+    public ApiResponse<List<ReservationResponse>> listForAsset(@PathVariable final UUID assetId) {
+        return ApiResponse.success(reservationService.listForAsset(assetId));
     }
 
     /**
@@ -47,10 +48,10 @@ public class ReservationController {
      */
     @GetMapping("/reservations/filter")
     @Operation(summary = "Filter reservations")
-    public List<ReservationResponse> filter(
-            @ParameterObject @ModelAttribute ReservationFilter filter
+    public ApiResponse<List<ReservationResponse>> filter(
+            @ParameterObject @ModelAttribute final ReservationFilter filter
     ) {
-        return reservationService.filter(filter);
+        return ApiResponse.success(reservationService.filter(filter));
     }
 
     /**
@@ -58,41 +59,44 @@ public class ReservationController {
      */
     @GetMapping("/assets/{assetId}/reservations/{reservationId}")
     @Operation(summary = "Get an asset reservation")
-    public ReservationResponse get(@PathVariable UUID assetId, @PathVariable UUID reservationId) {
-        return reservationService.get(assetId, reservationId);
+    public ApiResponse<ReservationResponse> get(
+            @PathVariable final UUID assetId,
+            @PathVariable final UUID reservationId
+    ) {
+        return ApiResponse.success(reservationService.get(assetId, reservationId));
     }
 
     /** Checks asset availability without changing asset or reservation state. */
     @GetMapping("/assets/{assetId}/availability")
     @Operation(summary = "Check asset availability", description = "Read-only check for an asset/date range. Considers lifecycle state, active checkout fields on the asset, and RESERVED reservations.")
-    public AvailabilityResponse availability(
-            @PathVariable UUID assetId,
-            @RequestParam Instant dateFrom,
-            @RequestParam Instant dateTo
+    public ApiResponse<AvailabilityResponse> availability(
+            @PathVariable final UUID assetId,
+            @RequestParam final Instant dateFrom,
+            @RequestParam final Instant dateTo
     ) {
-        return reservationService.availability(assetId, dateFrom, dateTo);
+        return ApiResponse.success(reservationService.availability(assetId, dateFrom, dateTo));
     }
 
     /** Reserves an asset for a user and requested time window. */
     @PostMapping("/assets/{assetId}/reservations")
     @Operation(summary = "Reserve an asset", description = "Creates a RESERVED reservation. Reservations do not change asset state and only conflict with other RESERVED reservations or active checkout fields.")
-    public ResponseEntity<ReservationResponse> reserve(
-            @PathVariable UUID assetId,
-            @Valid @RequestBody ReservationRequest request
+    public ResponseEntity<ApiResponse<ReservationResponse>> reserve(
+            @PathVariable final UUID assetId,
+            @Valid @RequestBody final ReservationRequest request
     ) {
-        ReservationResponse response = reservationService.reserve(assetId, request);
+        final ReservationResponse response = reservationService.reserve(assetId, request);
         return ResponseEntity
-                .created(URI.create("/api/assets/" + assetId + "/reservations/" + response.id()))
-                .body(response);
+                .created(URI.create("/api/v1/assets/" + assetId + "/reservations/" + response.id()))
+                .body(ApiResponse.success(response));
     }
 
     /** Cancels a reserved reservation and frees its date range. */
     @PostMapping("/assets/{assetId}/reservations/{reservationId}/cancel")
     @Operation(summary = "Cancel a reservation", description = "Cancels a RESERVED reservation. Fulfilled, expired, or already-cancelled reservations cannot be cancelled.")
-    public ReservationResponse cancel(
-            @PathVariable UUID assetId,
-            @PathVariable UUID reservationId
+    public ApiResponse<ReservationResponse> cancel(
+            @PathVariable final UUID assetId,
+            @PathVariable final UUID reservationId
     ) {
-        return reservationService.cancel(assetId, reservationId);
+        return ApiResponse.success(reservationService.cancel(assetId, reservationId));
     }
 }

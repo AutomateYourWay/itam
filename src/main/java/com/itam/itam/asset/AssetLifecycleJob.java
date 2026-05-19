@@ -11,7 +11,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,28 +25,12 @@ public class AssetLifecycleJob {
     private final NotificationService notificationService;
     private final Clock clock;
 
-    @Autowired
     public AssetLifecycleJob(
-            AssetRepository assetRepository,
-            ReservationRepository reservationRepository,
-            TenantRepository tenantRepository,
-            NotificationService notificationService
-    ) {
-        this(
-                assetRepository,
-                reservationRepository,
-                tenantRepository,
-                notificationService,
-                Clock.systemUTC()
-        );
-    }
-
-    AssetLifecycleJob(
-            AssetRepository assetRepository,
-            ReservationRepository reservationRepository,
-            TenantRepository tenantRepository,
-            NotificationService notificationService,
-            Clock clock
+            final AssetRepository assetRepository,
+            final ReservationRepository reservationRepository,
+            final TenantRepository tenantRepository,
+            final NotificationService notificationService,
+            final Clock clock
     ) {
         this.assetRepository = assetRepository;
         this.reservationRepository = reservationRepository;
@@ -59,8 +42,8 @@ public class AssetLifecycleJob {
     @Scheduled(cron = "0 0 1 * * *", zone = "UTC")
     @Transactional
     public void runDailyLifecycleMaintenance() {
-        Instant now = Instant.now(clock);
-        for (Tenant tenant : tenantRepository.findAll()) {
+        final Instant now = Instant.now(clock);
+        for (final Tenant tenant : tenantRepository.findAll()) {
             try {
                 TenantContext.setTenant(tenant);
                 expireReservations(now);
@@ -71,20 +54,23 @@ public class AssetLifecycleJob {
         }
     }
 
-    private void expireReservations(Instant now) {
-        List<Reservation> expired = reservationRepository
+    private void expireReservations(final Instant now) {
+        final List<Reservation> expired = reservationRepository
                 .findAllByStatusAndDateFromBefore(ReservationStatus.RESERVED, now);
-        for (Reservation reservation : expired) {
+        for (final Reservation reservation : expired) {
             reservation.expire();
             notificationService.reservationExpired(reservation);
         }
     }
 
-    private void markAndEscalateOverdueCheckouts(Instant now, int overdueEscalationDays) {
-        for (Asset asset : assetRepository
+    private void markAndEscalateOverdueCheckouts(
+            final Instant now,
+            final int overdueEscalationDays
+    ) {
+        for (final Asset asset : assetRepository
                 .findAllByStatusAndCheckoutUntilBefore(AssetStatus.CHECKED_OUT, now)) {
             notificationService.checkoutBecameOverdue(asset);
-            Instant escalationTime = asset.getCheckoutUntil()
+            final Instant escalationTime = asset.getCheckoutUntil()
                     .plus(Duration.ofDays(overdueEscalationDays));
             if (!now.isBefore(escalationTime)) {
                 notificationService.overdueCheckoutEscalated(asset);

@@ -4,6 +4,7 @@ import com.itam.itam.tenant.dto.TenantRequest;
 import com.itam.itam.tenant.dto.TenantResponse;
 import com.itam.itam.tenant.dto.TenantSignupRequest;
 import com.itam.itam.tenant.dto.TenantSignupResponse;
+import com.itam.itam.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -21,61 +22,67 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/tenants")
+@RequestMapping("/v1/tenants")
 @Tag(name = "Tenants", description = "Tenant and company profile management.")
 /** REST API for tenant/company profile management. */
 public class TenantController {
 
     private final TenantService tenantService;
 
-    public TenantController(TenantService tenantService) {
+    public TenantController(final TenantService tenantService) {
         this.tenantService = tenantService;
     }
 
     @GetMapping
     @Operation(summary = "List tenants")
     /** Returns all tenants in the system. */
-    public List<TenantResponse> list() {
-        return tenantService.list();
+    public ApiResponse<List<TenantResponse>> list() {
+        return ApiResponse.success(tenantService.list());
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Get a tenant")
     /** Returns a single tenant by UUID. */
-    public TenantResponse get(@PathVariable UUID id) {
-        return tenantService.get(id);
+    public ApiResponse<TenantResponse> get(@PathVariable final UUID id) {
+        return ApiResponse.success(tenantService.get(id));
     }
 
     @PostMapping
     @Operation(summary = "Create a tenant")
     /** Creates a new tenant/company profile. */
-    public ResponseEntity<TenantResponse> create(@Valid @RequestBody TenantRequest request) {
-        TenantResponse response = tenantService.create(request);
-        return ResponseEntity.created(URI.create("/api/tenants/" + response.id())).body(response);
+    public ResponseEntity<ApiResponse<TenantResponse>> create(
+            @Valid @RequestBody final TenantRequest request
+    ) {
+        final TenantResponse response = tenantService.create(request);
+        return ResponseEntity.created(URI.create("/api/v1/tenants/" + response.id()))
+                .body(ApiResponse.success(response));
     }
 
     @PostMapping("/signup")
     @Operation(summary = "Sign up a tenant")
     /** Creates a tenant and the tenant's first active admin user. */
-    public ResponseEntity<TenantSignupResponse> signup(
-            @Valid @RequestBody TenantSignupRequest request
+    public ResponseEntity<ApiResponse<TenantSignupResponse>> signup(
+            @Valid @RequestBody final TenantSignupRequest request
     ) {
-        TenantSignupResponse response = tenantService.signup(request);
-        return ResponseEntity.created(URI.create("/api/tenants/" + response.tenant().id()))
-                .body(response);
+        final TenantSignupResponse response = tenantService.signup(request);
+        return ResponseEntity.created(URI.create("/api/v1/tenants/" + response.tenant().id()))
+                .body(ApiResponse.success(response));
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Update a tenant")
     /** Replaces editable tenant/company profile fields. */
-    public TenantResponse update(@PathVariable UUID id, @Valid @RequestBody TenantRequest request) {
-        return tenantService.update(id, request);
+    public ApiResponse<TenantResponse> update(
+            @PathVariable final UUID id,
+            @Valid @RequestBody final TenantRequest request
+    ) {
+        return ApiResponse.success(tenantService.update(id, request));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a tenant")
     /** Deletes a tenant and cascades tenant-owned records at the database level. */
-    public ResponseEntity<Void> delete(@PathVariable UUID id) {
+    public ResponseEntity<Void> delete(@PathVariable final UUID id) {
         tenantService.delete(id);
         return ResponseEntity.noContent().build();
     }

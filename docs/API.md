@@ -27,19 +27,19 @@ Tenants are also the company profile record.
 ### List Tenants
 
 ```http
-GET /tenants
+GET /v1/tenants
 ```
 
 ### Get Tenant
 
 ```http
-GET /tenants/{id}
+GET /v1/tenants/{id}
 ```
 
 ### Create Tenant
 
 ```http
-POST /tenants
+POST /v1/tenants
 Content-Type: application/json
 ```
 
@@ -67,7 +67,7 @@ Content-Type: application/json
 Creates a tenant and the first tenant user. The first user is created as an active `ADMIN`.
 
 ```http
-POST /tenants/signup
+POST /v1/tenants/signup
 Content-Type: application/json
 ```
 
@@ -86,7 +86,7 @@ Content-Type: application/json
 ### Update Tenant
 
 ```http
-PUT /tenants/{id}
+PUT /v1/tenants/{id}
 Content-Type: application/json
 ```
 
@@ -95,7 +95,7 @@ Uses the same body as create.
 ### Delete Tenant
 
 ```http
-DELETE /tenants/{id}
+DELETE /v1/tenants/{id}
 ```
 
 ## Users
@@ -117,21 +117,21 @@ ACTIVE, INACTIVE, OFFBOARDED
 ### List Users
 
 ```http
-GET /users
+GET /v1/users
 X-Tenant-Id: <tenant UUID>
 ```
 
 ### Get User
 
 ```http
-GET /users/{id}
+GET /v1/users/{id}
 X-Tenant-Id: <tenant UUID>
 ```
 
 ### Create User
 
 ```http
-POST /users
+POST /v1/users
 Content-Type: application/json
 X-Tenant-Id: <tenant UUID>
 ```
@@ -163,7 +163,7 @@ X-Tenant-Id: <tenant UUID>
 ### Update User
 
 ```http
-PUT /users/{id}
+PUT /v1/users/{id}
 Content-Type: application/json
 X-Tenant-Id: <tenant UUID>
 ```
@@ -173,7 +173,7 @@ Uses the same body as create.
 ### Delete User
 
 ```http
-DELETE /users/{id}
+DELETE /v1/users/{id}
 X-Tenant-Id: <tenant UUID>
 ```
 
@@ -184,21 +184,21 @@ Locations are tenant-scoped and can be referenced by assets, checkouts, check-in
 ### List Locations
 
 ```http
-GET /locations
+GET /v1/locations
 X-Tenant-Id: <tenant UUID>
 ```
 
 ### Get Location
 
 ```http
-GET /locations/{id}
+GET /v1/locations/{id}
 X-Tenant-Id: <tenant UUID>
 ```
 
 ### Create Location
 
 ```http
-POST /locations
+POST /v1/locations
 Content-Type: application/json
 X-Tenant-Id: <tenant UUID>
 ```
@@ -217,7 +217,7 @@ X-Tenant-Id: <tenant UUID>
 ### Update Location
 
 ```http
-PUT /locations/{id}
+PUT /v1/locations/{id}
 Content-Type: application/json
 X-Tenant-Id: <tenant UUID>
 ```
@@ -227,7 +227,7 @@ Uses the same body as create. `parentLocationId` must point to an existing locat
 ### Delete Location
 
 ```http
-DELETE /locations/{id}
+DELETE /v1/locations/{id}
 X-Tenant-Id: <tenant UUID>
 ```
 
@@ -246,21 +246,21 @@ AVAILABLE, CHECKED_OUT, MAINTENANCE, RETIRED
 ### List Assets
 
 ```http
-GET /assets
+GET /v1/assets
 X-Tenant-Id: <tenant UUID>
 ```
 
 ### Get Asset
 
 ```http
-GET /assets/{id}
+GET /v1/assets/{id}
 X-Tenant-Id: <tenant UUID>
 ```
 
 ### Create Asset
 
 ```http
-POST /assets
+POST /v1/assets
 Content-Type: application/json
 X-Tenant-Id: <tenant UUID>
 ```
@@ -285,7 +285,7 @@ X-Tenant-Id: <tenant UUID>
 ### Update Asset
 
 ```http
-PUT /assets/{id}
+PUT /v1/assets/{id}
 Content-Type: application/json
 X-Tenant-Id: <tenant UUID>
 ```
@@ -301,7 +301,7 @@ No checkout history table is written; checkout state is stored on the asset row.
 `locationId` must reference an existing location in the current tenant.
 
 ```http
-POST /assets/{id}/checkout
+POST /v1/assets/{id}/checkout
 Content-Type: application/json
 X-Tenant-Id: <tenant UUID>
 ```
@@ -325,7 +325,7 @@ If condition is `GOOD` or omitted, the asset returns to `AVAILABLE`. If conditio
 When `returnLocationId` is omitted, the asset keeps its current location. When supplied, it must reference an existing location in the current tenant.
 
 ```http
-POST /assets/{id}/checkin
+POST /v1/assets/{id}/checkin
 Content-Type: application/json
 X-Tenant-Id: <tenant UUID>
 ```
@@ -342,14 +342,14 @@ X-Tenant-Id: <tenant UUID>
 ### List Asset Reservations
 
 ```http
-GET /assets/{id}/reservations
+GET /v1/assets/{id}/reservations
 X-Tenant-Id: <tenant UUID>
 ```
 
 ### Get Asset Reservation
 
 ```http
-GET /assets/{id}/reservations/{reservationId}
+GET /v1/assets/{id}/reservations/{reservationId}
 X-Tenant-Id: <tenant UUID>
 ```
 
@@ -360,7 +360,7 @@ Reservations do not change the asset state. New reservations start in `RESERVED`
 `locationId` must reference an existing location in the current tenant.
 
 ```http
-POST /assets/{id}/reservations
+POST /v1/assets/{id}/reservations
 Content-Type: application/json
 X-Tenant-Id: <tenant UUID>
 ```
@@ -380,7 +380,7 @@ X-Tenant-Id: <tenant UUID>
 Cancels a reservation while it is still `RESERVED`. This frees the date range for new reservations or checkouts. `FULFILLED`, `EXPIRED`, and `CANCELLED` reservations cannot be cancelled.
 
 ```http
-POST /assets/{id}/reservations/{reservationId}/cancel
+POST /v1/assets/{id}/reservations/{reservationId}/cancel
 X-Tenant-Id: <tenant UUID>
 ```
 
@@ -389,7 +389,7 @@ X-Tenant-Id: <tenant UUID>
 Read-only query. It does not change asset or reservation state. It returns `available=false` if the asset is not `AVAILABLE`, if an active checkout overlaps the window, or if a `RESERVED` reservation overlaps the window.
 
 ```http
-GET /assets/{id}/availability?dateFrom=2026-05-20T09:00:00Z&dateTo=2026-05-22T17:00:00Z
+GET /v1/assets/{id}/availability?dateFrom=2026-05-20T09:00:00Z&dateTo=2026-05-22T17:00:00Z
 X-Tenant-Id: <tenant UUID>
 ```
 
@@ -409,7 +409,7 @@ Example response:
 ### Delete Asset
 
 ```http
-DELETE /assets/{id}
+DELETE /v1/assets/{id}
 X-Tenant-Id: <tenant UUID>
 ```
 
@@ -427,7 +427,7 @@ RESERVED, FULFILLED, EXPIRED, CANCELLED
 Filters reservations across the current tenant by optional criteria. When both `dateFrom` and `dateTo` are supplied, the filter returns reservations that overlap that window.
 
 ```http
-GET /reservations/filter?locationId=00000000-0000-0000-0000-000000000002&dateFrom=2026-05-20T00:00:00Z&dateTo=2026-05-23T00:00:00Z
+GET /v1/reservations/filter?locationId=00000000-0000-0000-0000-000000000002&dateFrom=2026-05-20T00:00:00Z&dateTo=2026-05-23T00:00:00Z
 X-Tenant-Id: <tenant UUID>
 ```
 
@@ -437,18 +437,28 @@ Supported query parameters:
 assetId, userId, locationId, dateFrom, dateTo
 ```
 
-## Error Shape
+## Response Shape
 
-Errors return:
+Successful responses return:
 
 ```json
 {
-  "timestamp": "2026-05-06T18:00:00Z",
-  "status": 400,
-  "error": "Bad Request",
+  "success": true,
+  "message": "OK",
+  "data": {},
+  "timestamp": "2026-05-06T18:00:00Z"
+}
+```
+
+Errors return the same envelope. Validation errors put field-level details in `data`:
+
+```json
+{
+  "success": false,
   "message": "Validation failed",
-  "fields": {
+  "data": {
     "email": "must be a well-formed email address"
-  }
+  },
+  "timestamp": "2026-05-06T18:00:00Z"
 }
 ```

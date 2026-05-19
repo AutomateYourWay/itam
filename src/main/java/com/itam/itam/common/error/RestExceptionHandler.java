@@ -1,9 +1,10 @@
 package com.itam.itam.common.error;
 
+import com.itam.itam.common.response.ApiResponse;
 import com.itam.itam.common.tenant.TenantIsolationException;
 import com.itam.itam.common.tenant.TenantRequiredException;
-import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,16 +21,14 @@ public class RestExceptionHandler {
 
     /** Handles missing resources with a 404 response. */
     @ExceptionHandler(ResourceNotFoundException.class)
-    ResponseEntity<ApiError> handleNotFound(ResourceNotFoundException ex) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(ApiError.of(404, "Not Found", ex.getMessage()));
+    ResponseEntity<ApiResponse<Void>> handleNotFound(final ResourceNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage()));
     }
 
     /** Handles uniqueness and business-rule conflicts with a 409 response. */
     @ExceptionHandler(ConflictException.class)
-    ResponseEntity<ApiError> handleConflict(ConflictException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiError.of(409, "Conflict", ex.getMessage()));
+    ResponseEntity<ApiResponse<Void>> handleConflict(final ConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ex.getMessage()));
     }
 
     /**
@@ -37,39 +36,46 @@ public class RestExceptionHandler {
      * response.
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
-    ResponseEntity<ApiError> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+    ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(
+            final DataIntegrityViolationException ex
+    ) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiError.of(409, "Conflict", "Request conflicts with existing data"));
+                .body(ApiResponse.error("Request conflicts with existing data"));
     }
 
     /** Handles invalid request input that is not covered by bean validation. */
     @ExceptionHandler(BadRequestException.class)
-    ResponseEntity<ApiError> handleBadRequest(BadRequestException ex) {
+    ResponseEntity<ApiResponse<Void>> handleBadRequest(final BadRequestException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiError.of(400, "Bad Request", ex.getMessage()));
+                .body(ApiResponse.error(ex.getMessage()));
     }
 
     /** Handles requests that need a tenant but did not provide one. */
     @ExceptionHandler(TenantRequiredException.class)
-    ResponseEntity<ApiError> handleTenantRequired(TenantRequiredException ex) {
+    ResponseEntity<ApiResponse<Void>> handleTenantRequired(final TenantRequiredException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiError.of(400, "Bad Request", ex.getMessage()));
+                .body(ApiResponse.error(ex.getMessage()));
     }
 
     /** Handles cross-tenant load or save attempts with a 403 response. */
     @ExceptionHandler(TenantIsolationException.class)
-    ResponseEntity<ApiError> handleTenantIsolation(TenantIsolationException ex) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(ApiError.of(403, "Forbidden", ex.getMessage()));
+    ResponseEntity<ApiResponse<Void>> handleTenantIsolation(final TenantIsolationException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(ex.getMessage()));
     }
 
     /** Handles Jakarta Bean Validation failures with field-level details. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex) {
-        Map<String, String> fields = new LinkedHashMap<>();
-        ex.getBindingResult().getFieldErrors()
-                .forEach(error -> fields.put(error.getField(), error.getDefaultMessage()));
+    ResponseEntity<ApiResponse<Map<String, String>>> handleValidation(
+            final MethodArgumentNotValidException ex
+    ) {
+        final Map<String, String> fields = ex.getBindingResult().getFieldErrors().stream().collect(
+                Collectors.toMap(
+                        error -> error.getField(),
+                        error -> error.getDefaultMessage(),
+                        (first, second) -> first
+                )
+        );
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiError.validation(400, "Bad Request", "Validation failed", fields));
+                .body(ApiResponse.error("Validation failed", fields));
     }
 }
