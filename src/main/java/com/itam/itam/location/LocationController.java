@@ -24,42 +24,44 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Locations", description = "Tenant-scoped location management.")
 public class LocationController {
 
-  private final LocationService locationService;
+    private final LocationService locationService;
 
-  public LocationController(LocationService locationService) {
-    this.locationService = locationService;
-  }
+    public LocationController(LocationService locationService) {
+        this.locationService = locationService;
+    }
 
-  @GetMapping
-  @Operation(summary = "List locations")
-  public List<LocationResponse> list() {
-    return locationService.list();
-  }
+    @GetMapping
+    @Operation(summary = "List locations")
+    public List<LocationResponse> list() {
+        return locationService.list();
+    }
 
-  @GetMapping("/{id}")
-  @Operation(summary = "Get a location")
-  public LocationResponse get(@PathVariable UUID id) {
-    return locationService.get(id);
-  }
+    @GetMapping("/{id}")
+    @Operation(summary = "Get a location")
+    public LocationResponse get(@PathVariable UUID id) {
+        return locationService.get(id);
+    }
 
-  @PostMapping
-  @Operation(summary = "Create a location")
-  public ResponseEntity<LocationResponse> create(@Valid @RequestBody LocationRequest request) {
-    LocationResponse response = locationService.create(request);
-    return ResponseEntity.created(URI.create("/api/locations/" + response.id())).body(response);
-  }
+    @PostMapping
+    @Operation(summary = "Create a location")
+    public ResponseEntity<LocationResponse> create(@Valid @RequestBody LocationRequest request) {
+        LocationResponse response = locationService.create(request);
+        return ResponseEntity.created(URI.create("/api/locations/" + response.id())).body(response);
+    }
 
-  @PutMapping("/{id}")
-  @Operation(summary = "Update a location")
-  public LocationResponse update(
-      @PathVariable UUID id, @Valid @RequestBody LocationRequest request) {
-    return locationService.update(id, request);
-  }
+    @PutMapping("/{id}")
+    @Operation(summary = "Update a location")
+    public LocationResponse update(
+            @PathVariable UUID id,
+            @Valid @RequestBody LocationRequest request
+    ) {
+        return locationService.update(id, request);
+    }
 
-  @DeleteMapping("/{id}")
-  @Operation(summary = "Delete a location")
-  public ResponseEntity<Void> delete(@PathVariable UUID id) {
-    locationService.delete(id);
-    return ResponseEntity.noContent().build();
-  }
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Delete a location")
+    public ResponseEntity<Void> delete(@PathVariable UUID id) {
+        locationService.delete(id);
+        return ResponseEntity.noContent().build();
+    }
 }

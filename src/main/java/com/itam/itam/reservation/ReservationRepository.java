@@ -9,20 +9,33 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 /** Persistence access for tenant-scoped asset reservations. */
 public interface ReservationRepository
-    extends JpaRepository<Reservation, UUID>, JpaSpecificationExecutor<Reservation> {
+        extends
+            JpaRepository<Reservation, UUID>,
+            JpaSpecificationExecutor<Reservation> {
 
-  /** Lists reservations for one asset in the current tenant scope. */
-  List<Reservation> findAllByAssetIdOrderByDateFromAsc(UUID assetId);
+    /** Lists reservations for one asset in the current tenant scope. */
+    List<Reservation> findAllByAssetIdOrderByDateFromAsc(UUID assetId);
 
-  /** Finds a reservation for one asset by UUID in the current tenant scope. */
-  Optional<Reservation> findByAssetIdAndId(UUID assetId, UUID id);
+    /** Finds a reservation for one asset by UUID in the current tenant scope. */
+    Optional<Reservation> findByAssetIdAndId(UUID assetId, UUID id);
 
-  /** Checks whether a requested window overlaps an existing reservation for the asset. */
-  boolean existsByAssetIdAndStatusAndDateFromBeforeAndDateToAfter(
-      UUID assetId, ReservationStatus status, Instant dateTo, Instant dateFrom);
+    /**
+     * Checks whether a requested window overlaps an existing reservation for the
+     * asset.
+     */
+    boolean existsByAssetIdAndStatusAndDateFromBeforeAndDateToAfter(
+            UUID assetId,
+            ReservationStatus status,
+            Instant dateTo,
+            Instant dateFrom
+    );
 
-  List<Reservation> findAllByAssetIdAndStatusAndDateFromBeforeAndDateToAfter(
-      UUID assetId, ReservationStatus status, Instant dateTo, Instant dateFrom);
+    List<Reservation> findAllByAssetIdAndStatusAndDateFromBeforeAndDateToAfter(
+            UUID assetId,
+            ReservationStatus status,
+            Instant dateTo,
+            Instant dateFrom
+    );
 
-  List<Reservation> findAllByStatusAndDateFromBefore(ReservationStatus status, Instant now);
+    List<Reservation> findAllByStatusAndDateFromBefore(ReservationStatus status, Instant now);
 }

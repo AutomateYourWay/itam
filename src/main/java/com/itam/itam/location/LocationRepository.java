@@ -7,6 +7,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 /** Persistence access for tenant-scoped locations. */
 public interface LocationRepository extends JpaRepository<Location, UUID> {
 
-  /** Lists locations in the current tenant scope. Tenant filtering is applied by Hibernate. */
-  List<Location> findAllByOrderByNameAsc();
+    /**
+     * Lists locations in the current tenant scope. Tenant filtering is applied by
+     * Hibernate.
+     */
+    List<Location> findAllByOrderByNameAsc();
 }

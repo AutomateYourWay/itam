@@ -107,18 +107,18 @@
 				<version>2.43.0</version>
 				<configuration>
 					<java>
-					<googleJavaFormat>
-						<version>1.35.0</version>
-						<style>GOOGLE</style> <!-- or AOSP -->
-					</googleJavaFormat>
+						<eclipse>
+							<version>4.30</version>
+							<file>${project.basedir}/config/eclipse-java-formatter.xml</file>
+						</eclipse>
 					</java>
 				</configuration>
 				<executions>
 					<execution>
-					<goals>
-						<goal>check</goal> <!-- fails build if unformatted -->
-					</goals>
-					<phase>verify</phase>
+						<goals>
+							<goal>check</goal>
+						</goals>
+						<phase>verify</phase>
 					</execution>
 				</executions>
 			</plugin>
@@ -129,17 +129,19 @@
 				<version>3.1.0</version>
 				<executions>
 					<execution>
-					<id>install-hooks</id>
-					<phase>initialize</phase>
-					<goals><goal>exec</goal></goals>
-					<configuration>
-						<executable>git</executable>
-						<arguments>
-						<argument>config</argument>
-						<argument>core.hooksPath</argument>
-						<argument>.githooks</argument>
-						</arguments>
-					</configuration>
+						<id>install-hooks</id>
+						<phase>initialize</phase>
+						<goals>
+							<goal>exec</goal>
+						</goals>
+						<configuration>
+							<executable>git</executable>
+							<arguments>
+								<argument>config</argument>
+								<argument>core.hooksPath</argument>
+								<argument>.githooks</argument>
+							</arguments>
+						</configuration>
 					</execution>
 				</executions>
 			</plugin>

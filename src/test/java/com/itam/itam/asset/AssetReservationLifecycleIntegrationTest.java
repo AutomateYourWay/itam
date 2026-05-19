@@ -40,363 +40,445 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class AssetReservationLifecycleIntegrationTest {
 
-  @Autowired private AssetService assetService;
+    @Autowired
+    private AssetService assetService;
 
-  @Autowired private ReservationService reservationService;
+    @Autowired
+    private ReservationService reservationService;
 
-  @Autowired private AssetRepository assetRepository;
+    @Autowired
+    private AssetRepository assetRepository;
 
-  @Autowired private ReservationRepository reservationRepository;
+    @Autowired
+    private ReservationRepository reservationRepository;
 
-  @Autowired private TenantRepository tenantRepository;
+    @Autowired
+    private TenantRepository tenantRepository;
 
-  @Autowired private UserRepository userRepository;
+    @Autowired
+    private UserRepository userRepository;
 
-  @Autowired private LocationRepository locationRepository;
+    @Autowired
+    private LocationRepository locationRepository;
 
-  private Tenant tenant;
-  private User employee;
-  private User secondEmployee;
-  private User manager;
+    private Tenant tenant;
+    private User employee;
+    private User secondEmployee;
+    private User manager;
 
-  @BeforeEach
-  void setUp() {
-    tenant =
-        tenantRepository.saveAndFlush(
-            new Tenant("Lifecycle", unique("life"), null, TenantStatus.ACTIVE));
-    TenantContext.setTenant(tenant);
-    employee = user("Jane", "Employee", UserRole.EMPLOYEE);
-    secondEmployee = user("John", "Employee", UserRole.EMPLOYEE);
-    manager = user("Mary", "Manager", UserRole.MANAGER);
-  }
+    @BeforeEach
+    void setUp() {
+        tenant = tenantRepository
+                .saveAndFlush(new Tenant("Lifecycle", unique("life"), null, TenantStatus.ACTIVE));
+        TenantContext.setTenant(tenant);
+        employee = user("Jane", "Employee", UserRole.EMPLOYEE);
+        secondEmployee = user("John", "Employee", UserRole.EMPLOYEE);
+        manager = user("Mary", "Manager", UserRole.MANAGER);
+    }
 
-  @AfterEach
-  void clearTenantContext() {
-    TenantContext.clear();
-  }
+    @AfterEach
+    void clearTenantContext() {
+        TenantContext.clear();
+    }
 
-  @Test
-  void checkoutAndGoodCheckinUseOnlyAssetFields() {
-    UUID pickupLocation = location("Pickup");
-    UUID returnLocation = location("Return");
-    UUID assetId = createAsset("Checkout laptop", AssetStatus.AVAILABLE, pickupLocation);
-    Instant dueAt = futureDays(3);
+    @Test
+    void checkoutAndGoodCheckinUseOnlyAssetFields() {
+        UUID pickupLocation = location("Pickup");
+        UUID returnLocation = location("Return");
+        UUID assetId = createAsset("Checkout laptop", AssetStatus.AVAILABLE, pickupLocation);
+        Instant dueAt = futureDays(3);
 
-    var checkout =
-        assetService.checkout(
-            assetId,
-            new AssetCheckoutRequest(employee.getId(), pickupLocation, dueAt, null, null, null));
+        var checkout = assetService.checkout(
+                assetId,
+                new AssetCheckoutRequest(employee.getId(), pickupLocation, dueAt, null, null, null)
+        );
 
-    assertThat(checkout.status()).isEqualTo(AssetStatus.CHECKED_OUT);
-    assertThat(checkout.checkedOutToId()).isEqualTo(employee.getId());
-    assertThat(checkout.locationId()).isEqualTo(pickupLocation);
-    assertThat(checkout.checkoutFrom()).isNotNull();
-    assertThat(checkout.checkoutUntil()).isEqualTo(dueAt);
+        assertThat(checkout.status()).isEqualTo(AssetStatus.CHECKED_OUT);
+        assertThat(checkout.checkedOutToId()).isEqualTo(employee.getId());
+        assertThat(checkout.locationId()).isEqualTo(pickupLocation);
+        assertThat(checkout.checkoutFrom()).isNotNull();
+        assertThat(checkout.checkoutUntil()).isEqualTo(dueAt);
 
-    var checkin =
-        assetService.checkin(
-            assetId,
-            new AssetCheckinRequest(
-                returnLocation, CheckoutCondition.GOOD, null, employee.getId()));
+        var checkin = assetService.checkin(
+                assetId,
+                new AssetCheckinRequest(
+                        returnLocation,
+                        CheckoutCondition.GOOD,
+                        null,
+                        employee.getId()
+                )
+        );
 
-    assertThat(checkin.status()).isEqualTo(AssetStatus.AVAILABLE);
-    assertThat(checkin.locationId()).isEqualTo(returnLocation);
-    assertThat(checkin.checkedOutToId()).isNull();
-    assertThat(checkin.checkoutFrom()).isNull();
-    assertThat(checkin.checkoutUntil()).isNull();
-  }
+        assertThat(checkin.status()).isEqualTo(AssetStatus.AVAILABLE);
+        assertThat(checkin.locationId()).isEqualTo(returnLocation);
+        assertThat(checkin.checkedOutToId()).isNull();
+        assertThat(checkin.checkoutFrom()).isNull();
+        assertThat(checkin.checkoutUntil()).isNull();
+    }
 
-  @Test
-  void checkoutRejectsUnavailableAssetSameDayReturnReservationConflictAndInvalidOnBehalfActor() {
-    UUID locationId = location("Edge");
-    UUID assetId = createAsset("Edge laptop", AssetStatus.AVAILABLE, locationId);
-    Instant tomorrow = futureDays(1);
+    @Test
+    void checkoutRejectsUnavailableAssetSameDayReturnReservationConflictAndInvalidOnBehalfActor() {
+        UUID locationId = location("Edge");
+        UUID assetId = createAsset("Edge laptop", AssetStatus.AVAILABLE, locationId);
+        Instant tomorrow = futureDays(1);
 
-    assertThatThrownBy(
-            () ->
-                assetService.checkout(
-                    assetId,
-                    new AssetCheckoutRequest(
-                        employee.getId(), locationId, Instant.now(), null, null, null)))
-        .isInstanceOf(BadRequestException.class)
-        .hasMessageContaining("after today's date");
+        assertThatThrownBy(
+                () -> assetService.checkout(
+                        assetId,
+                        new AssetCheckoutRequest(
+                                employee.getId(),
+                                locationId,
+                                Instant.now(),
+                                null,
+                                null,
+                                null
+                        )
+                )
+        ).isInstanceOf(BadRequestException.class).hasMessageContaining("after today's date");
 
-    assertThatThrownBy(
-            () ->
-                assetService.checkout(
-                    assetId,
-                    new AssetCheckoutRequest(
+        assertThatThrownBy(
+                () -> assetService.checkout(
+                        assetId,
+                        new AssetCheckoutRequest(
+                                employee.getId(),
+                                locationId,
+                                tomorrow,
+                                secondEmployee.getId(),
+                                null,
+                                null
+                        )
+                )
+        ).isInstanceOf(ConflictException.class).hasMessageContaining("admin or manager");
+
+        UUID maintenanceAssetId = createAsset(
+                "Broken laptop",
+                AssetStatus.MAINTENANCE,
+                location("Maintenance")
+        );
+        assertThatThrownBy(
+                () -> assetService.checkout(
+                        maintenanceAssetId,
+                        new AssetCheckoutRequest(
+                                employee.getId(),
+                                locationId,
+                                tomorrow,
+                                null,
+                                null,
+                                null
+                        )
+                )
+        ).isInstanceOf(ConflictException.class).hasMessageContaining("Expected AVAILABLE");
+
+        reservationService.reserve(
+                assetId,
+                new ReservationRequest(
                         employee.getId(),
                         locationId,
-                        tomorrow,
-                        secondEmployee.getId(),
+                        Instant.now().minus(1, ChronoUnit.HOURS),
+                        futureDays(2),
+                        null
+                )
+        );
+
+        assertThatThrownBy(
+                () -> assetService.checkout(
+                        assetId,
+                        new AssetCheckoutRequest(
+                                employee.getId(),
+                                locationId,
+                                futureDays(3),
+                                null,
+                                null,
+                                null
+                        )
+                )
+        ).isInstanceOf(ConflictException.class)
+                .hasMessageContaining("reserved during the requested checkout window");
+    }
+
+    @Test
+    void damagedCheckinRequiresNotesAndMovesAssetToMaintenance() {
+        UUID checkoutLocation = location("Damaged checkout");
+        UUID returnLocation = location("Damaged return");
+        UUID assetId = createAsset(
+                "Damaged return laptop",
+                AssetStatus.AVAILABLE,
+                checkoutLocation
+        );
+        UUID availableAssetId = createAsset(
+                "Never checked out laptop",
+                AssetStatus.AVAILABLE,
+                location("Available")
+        );
+
+        assertThatThrownBy(() -> assetService.checkin(availableAssetId, null))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("Expected CHECKED_OUT");
+
+        assetService.checkout(
+                assetId,
+                new AssetCheckoutRequest(
+                        employee.getId(),
+                        checkoutLocation,
+                        futureDays(2),
                         null,
-                        null)))
-        .isInstanceOf(ConflictException.class)
-        .hasMessageContaining("admin or manager");
+                        null,
+                        null
+                )
+        );
 
-    UUID maintenanceAssetId =
-        createAsset("Broken laptop", AssetStatus.MAINTENANCE, location("Maintenance"));
-    assertThatThrownBy(
-            () ->
-                assetService.checkout(
-                    maintenanceAssetId,
-                    new AssetCheckoutRequest(
-                        employee.getId(), locationId, tomorrow, null, null, null)))
-        .isInstanceOf(ConflictException.class)
-        .hasMessageContaining("Expected AVAILABLE");
+        assertThatThrownBy(
+                () -> assetService.checkin(
+                        assetId,
+                        new AssetCheckinRequest(
+                                returnLocation,
+                                CheckoutCondition.DAMAGED,
+                                null,
+                                employee.getId()
+                        )
+                )
+        ).isInstanceOf(BadRequestException.class).hasMessageContaining("notes are required");
 
-    reservationService.reserve(
-        assetId,
-        new ReservationRequest(
-            employee.getId(),
-            locationId,
-            Instant.now().minus(1, ChronoUnit.HOURS),
-            futureDays(2),
-            null));
+        var response = assetService.checkin(
+                assetId,
+                new AssetCheckinRequest(
+                        returnLocation,
+                        CheckoutCondition.DAMAGED,
+                        "Cracked display",
+                        employee.getId()
+                )
+        );
 
-    assertThatThrownBy(
-            () ->
-                assetService.checkout(
-                    assetId,
-                    new AssetCheckoutRequest(
-                        employee.getId(), locationId, futureDays(3), null, null, null)))
-        .isInstanceOf(ConflictException.class)
-        .hasMessageContaining("reserved during the requested checkout window");
-  }
+        assertThat(response.status()).isEqualTo(AssetStatus.MAINTENANCE);
+        assertThat(response.checkedOutToId()).isNull();
+    }
 
-  @Test
-  void damagedCheckinRequiresNotesAndMovesAssetToMaintenance() {
-    UUID checkoutLocation = location("Damaged checkout");
-    UUID returnLocation = location("Damaged return");
-    UUID assetId = createAsset("Damaged return laptop", AssetStatus.AVAILABLE, checkoutLocation);
-    UUID availableAssetId =
-        createAsset("Never checked out laptop", AssetStatus.AVAILABLE, location("Available"));
+    @Test
+    void reservationsDoNotChangeAssetStateAndCancellationFreesTheWindow() {
+        UUID locationId = location("Reservation");
+        UUID assetId = createAsset("Reservable laptop", AssetStatus.AVAILABLE, locationId);
+        Instant from = futureDays(5);
+        Instant to = futureDays(7);
 
-    assertThatThrownBy(() -> assetService.checkin(availableAssetId, null))
-        .isInstanceOf(ConflictException.class)
-        .hasMessageContaining("Expected CHECKED_OUT");
+        ReservationResponse first = reservationService.reserve(
+                assetId,
+                new ReservationRequest(employee.getId(), locationId, from, to, "Onboarding")
+        );
 
-    assetService.checkout(
-        assetId,
-        new AssetCheckoutRequest(
-            employee.getId(), checkoutLocation, futureDays(2), null, null, null));
+        assertThat(first.status()).isEqualTo(ReservationStatus.RESERVED);
+        assertThat(assetRepository.findById(assetId).orElseThrow().getStatus())
+                .isEqualTo(AssetStatus.AVAILABLE);
 
-    assertThatThrownBy(
-            () ->
-                assetService.checkin(
-                    assetId,
-                    new AssetCheckinRequest(
-                        returnLocation, CheckoutCondition.DAMAGED, null, employee.getId())))
-        .isInstanceOf(BadRequestException.class)
-        .hasMessageContaining("notes are required");
+        assertThatThrownBy(
+                () -> reservationService.reserve(
+                        assetId,
+                        new ReservationRequest(
+                                secondEmployee.getId(),
+                                locationId,
+                                from.plus(1, ChronoUnit.DAYS),
+                                to.plus(1, ChronoUnit.DAYS),
+                                null
+                        )
+                )
+        ).isInstanceOf(ConflictException.class).hasMessageContaining("already has a reservation");
 
-    var response =
-        assetService.checkin(
-            assetId,
-            new AssetCheckinRequest(
-                returnLocation, CheckoutCondition.DAMAGED, "Cracked display", employee.getId()));
+        ReservationResponse cancelled = reservationService.cancel(assetId, first.id());
+        assertThat(cancelled.status()).isEqualTo(ReservationStatus.CANCELLED);
 
-    assertThat(response.status()).isEqualTo(AssetStatus.MAINTENANCE);
-    assertThat(response.checkedOutToId()).isNull();
-  }
-
-  @Test
-  void reservationsDoNotChangeAssetStateAndCancellationFreesTheWindow() {
-    UUID locationId = location("Reservation");
-    UUID assetId = createAsset("Reservable laptop", AssetStatus.AVAILABLE, locationId);
-    Instant from = futureDays(5);
-    Instant to = futureDays(7);
-
-    ReservationResponse first =
-        reservationService.reserve(
-            assetId, new ReservationRequest(employee.getId(), locationId, from, to, "Onboarding"));
-
-    assertThat(first.status()).isEqualTo(ReservationStatus.RESERVED);
-    assertThat(assetRepository.findById(assetId).orElseThrow().getStatus())
-        .isEqualTo(AssetStatus.AVAILABLE);
-
-    assertThatThrownBy(
-            () ->
-                reservationService.reserve(
-                    assetId,
-                    new ReservationRequest(
+        ReservationResponse replacement = reservationService.reserve(
+                assetId,
+                new ReservationRequest(
                         secondEmployee.getId(),
                         locationId,
                         from.plus(1, ChronoUnit.DAYS),
                         to.plus(1, ChronoUnit.DAYS),
-                        null)))
-        .isInstanceOf(ConflictException.class)
-        .hasMessageContaining("already has a reservation");
+                        null
+                )
+        );
+        assertThat(replacement.status()).isEqualTo(ReservationStatus.RESERVED);
+    }
 
-    ReservationResponse cancelled = reservationService.cancel(assetId, first.id());
-    assertThat(cancelled.status()).isEqualTo(ReservationStatus.CANCELLED);
+    @Test
+    void reservationFulfillmentHonorsStartEndWindowAndMarksReservationFulfilled() {
+        UUID assetId = createAsset(
+                "Reservation checkout laptop",
+                AssetStatus.AVAILABLE,
+                location("Fulfillment")
+        );
+        UUID locationId = location("Fulfillment pickup");
+        ReservationResponse expiredReservation = reservationService.reserve(
+                assetId,
+                new ReservationRequest(
+                        employee.getId(),
+                        locationId,
+                        Instant.now().minus(3, ChronoUnit.DAYS),
+                        Instant.now().minus(1, ChronoUnit.DAYS),
+                        null
+                )
+        );
 
-    ReservationResponse replacement =
-        reservationService.reserve(
-            assetId,
-            new ReservationRequest(
-                secondEmployee.getId(),
-                locationId,
-                from.plus(1, ChronoUnit.DAYS),
-                to.plus(1, ChronoUnit.DAYS),
-                null));
-    assertThat(replacement.status()).isEqualTo(ReservationStatus.RESERVED);
-  }
+        assertThatThrownBy(
+                () -> assetService.checkout(
+                        assetId,
+                        new AssetCheckoutRequest(
+                                employee.getId(),
+                                locationId,
+                                futureDays(2),
+                                null,
+                                expiredReservation.id(),
+                                null
+                        )
+                )
+        ).isInstanceOf(ConflictException.class).hasMessageContaining("after its end date");
 
-  @Test
-  void reservationFulfillmentHonorsStartEndWindowAndMarksReservationFulfilled() {
-    UUID assetId =
-        createAsset("Reservation checkout laptop", AssetStatus.AVAILABLE, location("Fulfillment"));
-    UUID locationId = location("Fulfillment pickup");
-    ReservationResponse expiredReservation =
-        reservationService.reserve(
-            assetId,
-            new ReservationRequest(
-                employee.getId(),
-                locationId,
-                Instant.now().minus(3, ChronoUnit.DAYS),
-                Instant.now().minus(1, ChronoUnit.DAYS),
-                null));
+        Reservation expired = reservationRepository.findById(expiredReservation.id()).orElseThrow();
+        expired.expire();
+        reservationRepository.saveAndFlush(expired);
 
-    assertThatThrownBy(
-            () ->
-                assetService.checkout(
-                    assetId,
-                    new AssetCheckoutRequest(
+        ReservationResponse futureReservation = reservationService.reserve(
+                assetId,
+                new ReservationRequest(
                         employee.getId(),
                         locationId,
                         futureDays(2),
-                        null,
-                        expiredReservation.id(),
-                        null)))
-        .isInstanceOf(ConflictException.class)
-        .hasMessageContaining("after its end date");
+                        futureDays(4),
+                        null
+                )
+        );
 
-    Reservation expired = reservationRepository.findById(expiredReservation.id()).orElseThrow();
-    expired.expire();
-    reservationRepository.saveAndFlush(expired);
+        assertThatThrownBy(
+                () -> assetService.checkout(
+                        assetId,
+                        new AssetCheckoutRequest(
+                                employee.getId(),
+                                locationId,
+                                futureDays(5),
+                                null,
+                                futureReservation.id(),
+                                null
+                        )
+                )
+        ).isInstanceOf(ConflictException.class).hasMessageContaining("before its start date");
 
-    ReservationResponse futureReservation =
-        reservationService.reserve(
-            assetId,
-            new ReservationRequest(
-                employee.getId(), locationId, futureDays(2), futureDays(4), null));
-
-    assertThatThrownBy(
-            () ->
-                assetService.checkout(
-                    assetId,
-                    new AssetCheckoutRequest(
+        reservationService.cancel(assetId, futureReservation.id());
+        ReservationResponse currentReservation = reservationService.reserve(
+                assetId,
+                new ReservationRequest(
                         employee.getId(),
                         locationId,
-                        futureDays(5),
-                        null,
-                        futureReservation.id(),
-                        null)))
-        .isInstanceOf(ConflictException.class)
-        .hasMessageContaining("before its start date");
+                        Instant.now().minus(1, ChronoUnit.HOURS),
+                        futureDays(3),
+                        null
+                )
+        );
 
-    reservationService.cancel(assetId, futureReservation.id());
-    ReservationResponse currentReservation =
+        assetService.checkout(
+                assetId,
+                new AssetCheckoutRequest(
+                        employee.getId(),
+                        locationId,
+                        futureDays(3),
+                        manager.getId(),
+                        currentReservation.id(),
+                        null
+                )
+        );
+
+        Reservation fulfilled = reservationRepository.findById(currentReservation.id())
+                .orElseThrow();
+        assertThat(fulfilled.getStatus()).isEqualTo(ReservationStatus.FULFILLED);
+        assertThat(assetRepository.findById(assetId).orElseThrow().getStatus())
+                .isEqualTo(AssetStatus.CHECKED_OUT);
+    }
+
+    @Test
+    void availabilityAccountsForReservedWindowsAndActiveCheckout() {
+        UUID locationId = location("Availability");
+        UUID assetId = createAsset("Availability laptop", AssetStatus.AVAILABLE, locationId);
+        Instant from = futureDays(8);
+        Instant to = futureDays(10);
+
+        AvailabilityResponse open = reservationService.availability(assetId, from, to);
+        assertThat(open.available()).isTrue();
+
         reservationService.reserve(
-            assetId,
-            new ReservationRequest(
-                employee.getId(),
-                locationId,
-                Instant.now().minus(1, ChronoUnit.HOURS),
-                futureDays(3),
-                null));
+                assetId,
+                new ReservationRequest(employee.getId(), locationId, from, to, null)
+        );
+        AvailabilityResponse reserved = reservationService
+                .availability(assetId, from.plus(1, ChronoUnit.DAYS), to);
+        assertThat(reserved.available()).isFalse();
+        assertThat(reserved.conflictingReservations()).hasSize(1);
 
-    assetService.checkout(
-        assetId,
-        new AssetCheckoutRequest(
-            employee.getId(),
-            locationId,
-            futureDays(3),
-            manager.getId(),
-            currentReservation.id(),
-            null));
+        UUID checkedOutAssetId = createAsset(
+                "Checked out availability laptop",
+                AssetStatus.AVAILABLE,
+                location("Checkout")
+        );
+        UUID checkoutLocation = location("Availability checkout");
+        assetService.checkout(
+                checkedOutAssetId,
+                new AssetCheckoutRequest(
+                        employee.getId(),
+                        checkoutLocation,
+                        futureDays(3),
+                        null,
+                        null,
+                        null
+                )
+        );
 
-    Reservation fulfilled = reservationRepository.findById(currentReservation.id()).orElseThrow();
-    assertThat(fulfilled.getStatus()).isEqualTo(ReservationStatus.FULFILLED);
-    assertThat(assetRepository.findById(assetId).orElseThrow().getStatus())
-        .isEqualTo(AssetStatus.CHECKED_OUT);
-  }
+        AvailabilityResponse checkedOut = reservationService.availability(
+                checkedOutAssetId,
+                Instant.now().plus(1, ChronoUnit.HOURS),
+                futureDays(2)
+        );
+        assertThat(checkedOut.available()).isFalse();
+        assertThat(checkedOut.activeCheckoutConflict()).isTrue();
+    }
 
-  @Test
-  void availabilityAccountsForReservedWindowsAndActiveCheckout() {
-    UUID locationId = location("Availability");
-    UUID assetId = createAsset("Availability laptop", AssetStatus.AVAILABLE, locationId);
-    Instant from = futureDays(8);
-    Instant to = futureDays(10);
+    private UUID createAsset(String name, AssetStatus status, UUID locationId) {
+        return assetService.create(
+                new AssetRequest(
+                        name,
+                        unique("SEQ"),
+                        locationId,
+                        status,
+                        unique("AIN"),
+                        "Test asset",
+                        "Acme",
+                        unique("BIOS"),
+                        BigDecimal.valueOf(1000),
+                        BigDecimal.valueOf(100),
+                        null,
+                        null
+                )
+        ).id();
+    }
 
-    AvailabilityResponse open = reservationService.availability(assetId, from, to);
-    assertThat(open.available()).isTrue();
+    private User user(String firstName, String lastName, UserRole role) {
+        return userRepository.saveAndFlush(
+                new User(
+                        firstName,
+                        lastName,
+                        unique(firstName).toLowerCase() + "@example.test",
+                        role,
+                        "password-hash",
+                        UserStatus.ACTIVE
+                )
+        );
+    }
 
-    reservationService.reserve(
-        assetId, new ReservationRequest(employee.getId(), locationId, from, to, null));
-    AvailabilityResponse reserved =
-        reservationService.availability(assetId, from.plus(1, ChronoUnit.DAYS), to);
-    assertThat(reserved.available()).isFalse();
-    assertThat(reserved.conflictingReservations()).hasSize(1);
+    private UUID location(String name) {
+        Location location = new Location(unique(name));
+        location.update(unique(name), null, null, null, null, null);
+        return locationRepository.saveAndFlush(location).getId();
+    }
 
-    UUID checkedOutAssetId =
-        createAsset("Checked out availability laptop", AssetStatus.AVAILABLE, location("Checkout"));
-    UUID checkoutLocation = location("Availability checkout");
-    assetService.checkout(
-        checkedOutAssetId,
-        new AssetCheckoutRequest(
-            employee.getId(), checkoutLocation, futureDays(3), null, null, null));
+    private Instant futureDays(long days) {
+        return Instant.now().plus(days, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+    }
 
-    AvailabilityResponse checkedOut =
-        reservationService.availability(
-            checkedOutAssetId, Instant.now().plus(1, ChronoUnit.HOURS), futureDays(2));
-    assertThat(checkedOut.available()).isFalse();
-    assertThat(checkedOut.activeCheckoutConflict()).isTrue();
-  }
-
-  private UUID createAsset(String name, AssetStatus status, UUID locationId) {
-    return assetService
-        .create(
-            new AssetRequest(
-                name,
-                unique("SEQ"),
-                locationId,
-                status,
-                unique("AIN"),
-                "Test asset",
-                "Acme",
-                unique("BIOS"),
-                BigDecimal.valueOf(1000),
-                BigDecimal.valueOf(100),
-                null,
-                null))
-        .id();
-  }
-
-  private User user(String firstName, String lastName, UserRole role) {
-    return userRepository.saveAndFlush(
-        new User(
-            firstName,
-            lastName,
-            unique(firstName).toLowerCase() + "@example.test",
-            role,
-            "password-hash",
-            UserStatus.ACTIVE));
-  }
-
-  private UUID location(String name) {
-    Location location = new Location(unique(name));
-    location.update(unique(name), null, null, null, null, null);
-    return locationRepository.saveAndFlush(location).getId();
-  }
-
-  private Instant futureDays(long days) {
-    return Instant.now().plus(days, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
-  }
-
-  private String unique(String prefix) {
-    return prefix + "-" + UUID.randomUUID();
-  }
+    private String unique(String prefix) {
+        return prefix + "-" + UUID.randomUUID();
+    }
 }

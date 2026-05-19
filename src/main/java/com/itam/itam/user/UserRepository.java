@@ -7,12 +7,17 @@ import org.springframework.data.jpa.repository.JpaRepository;
 /** Persistence access for tenant-scoped users. */
 public interface UserRepository extends JpaRepository<User, UUID> {
 
-  /** Lists users in the current tenant scope. Tenant filtering is applied by Hibernate. */
-  List<User> findAllByOrderByLastNameAscFirstNameAsc();
+    /**
+     * Lists users in the current tenant scope. Tenant filtering is applied by
+     * Hibernate.
+     */
+    List<User> findAllByOrderByLastNameAscFirstNameAsc();
 
-  /** Checks whether an email already exists in the current tenant scope. */
-  boolean existsByEmailIgnoreCase(String email);
+    /** Checks whether an email already exists in the current tenant scope. */
+    boolean existsByEmailIgnoreCase(String email);
 
-  /** Checks whether an email exists on another user in the current tenant scope. */
-  boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
+    /**
+     * Checks whether an email exists on another user in the current tenant scope.
+     */
+    boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
 }

@@ -26,70 +26,71 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Assets", description = "Tenant-scoped IT asset inventory management.")
 public class AssetController {
 
-  private final AssetService assetService;
+    private final AssetService assetService;
 
-  public AssetController(AssetService assetService) {
-    this.assetService = assetService;
-  }
+    public AssetController(AssetService assetService) {
+        this.assetService = assetService;
+    }
 
-  /** Returns assets for the current tenant. */
-  @GetMapping
-  @Operation(summary = "List assets")
-  public List<AssetResponse> list() {
-    return assetService.list();
-  }
+    /** Returns assets for the current tenant. */
+    @GetMapping
+    @Operation(summary = "List assets")
+    public List<AssetResponse> list() {
+        return assetService.list();
+    }
 
-  /** Returns an asset by UUID within the current tenant scope. */
-  @GetMapping("/{id}")
-  @Operation(summary = "Get an asset")
-  public AssetResponse get(@PathVariable UUID id) {
-    return assetService.get(id);
-  }
+    /** Returns an asset by UUID within the current tenant scope. */
+    @GetMapping("/{id}")
+    @Operation(summary = "Get an asset")
+    public AssetResponse get(@PathVariable UUID id) {
+        return assetService.get(id);
+    }
 
-  /** Creates an asset in the current tenant. */
-  @PostMapping
-  @Operation(summary = "Create an asset")
-  public ResponseEntity<AssetResponse> create(@Valid @RequestBody AssetRequest request) {
-    AssetResponse response = assetService.create(request);
-    return ResponseEntity.created(URI.create("/api/assets/" + response.id())).body(response);
-  }
+    /** Creates an asset in the current tenant. */
+    @PostMapping
+    @Operation(summary = "Create an asset")
+    public ResponseEntity<AssetResponse> create(@Valid @RequestBody AssetRequest request) {
+        AssetResponse response = assetService.create(request);
+        return ResponseEntity.created(URI.create("/api/assets/" + response.id())).body(response);
+    }
 
-  /** Replaces editable asset fields within the current tenant scope. */
-  @PutMapping("/{id}")
-  @Operation(summary = "Update an asset")
-  public AssetResponse update(@PathVariable UUID id, @Valid @RequestBody AssetRequest request) {
-    return assetService.update(id, request);
-  }
+    /** Replaces editable asset fields within the current tenant scope. */
+    @PutMapping("/{id}")
+    @Operation(summary = "Update an asset")
+    public AssetResponse update(@PathVariable UUID id, @Valid @RequestBody AssetRequest request) {
+        return assetService.update(id, request);
+    }
 
-  /** Checks out an available asset to a user until the requested return date. */
-  @PostMapping("/{id}/checkout")
-  @Operation(
-      summary = "Check out an asset",
-      description =
-          "Checks out an AVAILABLE asset. The checkout start is always the current server time. "
-              + "The return timestamp must be after today's UTC date and must not overlap active reservations. "
-              + "When reservationId is supplied, the reservation is fulfilled on success.")
-  public AssetResponse checkout(
-      @PathVariable UUID id, @Valid @RequestBody AssetCheckoutRequest request) {
-    return assetService.checkout(id, request);
-  }
+    /** Checks out an available asset to a user until the requested return date. */
+    @PostMapping("/{id}/checkout")
+    @Operation(summary = "Check out an asset", description = "Checks out an AVAILABLE asset. The checkout start is always the current server time. "
+            + "The return timestamp must be after today's UTC date and must not overlap active reservations. "
+            + "When reservationId is supplied, the reservation is fulfilled on success.")
+    public AssetResponse checkout(
+            @PathVariable UUID id,
+            @Valid @RequestBody AssetCheckoutRequest request
+    ) {
+        return assetService.checkout(id, request);
+    }
 
-  /** Checks in a checked-out asset and returns it to available inventory or maintenance. */
-  @PostMapping("/{id}/checkin")
-  @Operation(
-      summary = "Check in an asset",
-      description =
-          "Checks in a CHECKED_OUT asset. GOOD returns it to AVAILABLE; DAMAGED requires notes and moves it to MAINTENANCE.")
-  public AssetResponse checkin(
-      @PathVariable UUID id, @RequestBody(required = false) AssetCheckinRequest request) {
-    return assetService.checkin(id, request);
-  }
+    /**
+     * Checks in a checked-out asset and returns it to available inventory or
+     * maintenance.
+     */
+    @PostMapping("/{id}/checkin")
+    @Operation(summary = "Check in an asset", description = "Checks in a CHECKED_OUT asset. GOOD returns it to AVAILABLE; DAMAGED requires notes and moves it to MAINTENANCE.")
+    public AssetResponse checkin(
+            @PathVariable UUID id,
+            @RequestBody(required = false) AssetCheckinRequest request
+    ) {
+        return assetService.checkin(id, request);
+    }
 
-  /** Deletes an asset from the current tenant scope. */
-  @DeleteMapping("/{id}")
-  @Operation(summary = "Delete an asset")
-  public ResponseEntity<Void> delete(@PathVariable UUID id) {
-    assetService.delete(id);
-    return ResponseEntity.noContent().build();
-  }
+    /** Deletes an asset from the current tenant scope. */
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Delete an asset")
+    public ResponseEntity<Void> delete(@PathVariable UUID id) {
+        assetService.delete(id);
+        return ResponseEntity.noContent().build();
+    }
 }

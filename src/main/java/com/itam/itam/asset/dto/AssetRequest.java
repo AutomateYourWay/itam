@@ -11,15 +11,9 @@ import java.util.UUID;
 
 /** Request payload for creating or updating a tenant-scoped asset. */
 public record AssetRequest(
-    @NotBlank @Size(max = 180) String name,
-    @Size(max = 120) String seqsNum,
-    UUID locationId,
-    @NotNull AssetStatus status,
-    @Size(max = 120) String ain,
-    @Size(max = 2000) String description,
-    @Size(max = 160) String manufacturer,
-    @Size(max = 160) String biosSerialNumber,
-    @DecimalMin("0.00") BigDecimal purchasePrice,
-    @DecimalMin("0.00") BigDecimal salvageValue,
-    LocalDate purchasedOn,
-    UUID vendorId) {}
+        @NotBlank @Size(max = 180) String name, @Size(max = 120) String seqsNum, UUID locationId,
+        @NotNull AssetStatus status, @Size(max = 120) String ain,
+        @Size(max = 2000) String description, @Size(max = 160) String manufacturer,
+        @Size(max = 160) String biosSerialNumber, @DecimalMin("0.00") BigDecimal purchasePrice,
+        @DecimalMin("0.00") BigDecimal salvageValue, LocalDate purchasedOn, UUID vendorId
+) {}

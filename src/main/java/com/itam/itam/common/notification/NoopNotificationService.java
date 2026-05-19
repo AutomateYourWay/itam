@@ -10,25 +10,25 @@ import org.springframework.stereotype.Service;
 @Service
 class NoopNotificationService implements NotificationService {
 
-  private static final Logger log = LoggerFactory.getLogger(NoopNotificationService.class);
+    private static final Logger log = LoggerFactory.getLogger(NoopNotificationService.class);
 
-  @Override
-  public void checkoutBecameOverdue(Asset asset) {
-    log.info("Asset {} checkout became overdue", asset.getId());
-  }
+    @Override
+    public void checkoutBecameOverdue(Asset asset) {
+        log.info("Asset {} checkout became overdue", asset.getId());
+    }
 
-  @Override
-  public void overdueCheckoutEscalated(Asset asset) {
-    log.info("Asset {} overdue checkout escalation triggered", asset.getId());
-  }
+    @Override
+    public void overdueCheckoutEscalated(Asset asset) {
+        log.info("Asset {} overdue checkout escalation triggered", asset.getId());
+    }
 
-  @Override
-  public void reservationExpired(Reservation reservation) {
-    log.info("Reservation {} expired", reservation.getId());
-  }
+    @Override
+    public void reservationExpired(Reservation reservation) {
+        log.info("Reservation {} expired", reservation.getId());
+    }
 
-  @Override
-  public void assetReturnedDamaged(Asset asset) {
-    log.info("Asset {} returned damaged", asset.getId());
-  }
+    @Override
+    public void assetReturnedDamaged(Asset asset) {
+        log.info("Asset {} returned damaged", asset.getId());
+    }
 }

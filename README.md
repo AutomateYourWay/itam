@@ -17,6 +17,8 @@ AND IF EVERYTHING IS GREEN, ONLY THEN MERGE YOUR PR. ALSO, AFTER MERGING, VERIFY
 | Package | `mvn clean package -DskipTests` |
 | Run JAR | `java -jar target/itam-0.0.1-SNAPSHOT.jar` |
 | Test | `mvn test` |
+| Format | `./mvnw spotless:apply` |
+| Check formatting | `./mvnw spotless:check` |
 | Check port | `lsof -i :8080` |
 | Server URL | `http://localhost:8080` |
 

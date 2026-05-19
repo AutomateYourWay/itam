@@ -19,39 +19,42 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class TenantIsolationIntegrationTest {
 
-  @Autowired private TenantRepository tenantRepository;
+    @Autowired
+    private TenantRepository tenantRepository;
 
-  @Autowired private AssetRepository assetRepository;
+    @Autowired
+    private AssetRepository assetRepository;
 
-  @AfterEach
-  void clearTenantContext() {
-    TenantContext.clear();
-  }
+    @AfterEach
+    void clearTenantContext() {
+        TenantContext.clear();
+    }
 
-  @Test
-  void autoAssignsTenantAndFiltersRepositoryAccessToCurrentTenant() {
-    Tenant firstTenant = tenant("First tenant", "first-" + System.nanoTime());
-    Tenant secondTenant = tenant("Second tenant", "second-" + System.nanoTime());
+    @Test
+    void autoAssignsTenantAndFiltersRepositoryAccessToCurrentTenant() {
+        Tenant firstTenant = tenant("First tenant", "first-" + System.nanoTime());
+        Tenant secondTenant = tenant("Second tenant", "second-" + System.nanoTime());
 
-    TenantContext.setTenant(firstTenant);
-    Asset firstAsset =
-        assetRepository.saveAndFlush(new Asset("First laptop", AssetStatus.AVAILABLE));
+        TenantContext.setTenant(firstTenant);
+        Asset firstAsset = assetRepository
+                .saveAndFlush(new Asset("First laptop", AssetStatus.AVAILABLE));
 
-    TenantContext.setTenant(secondTenant);
-    Asset secondAsset =
-        assetRepository.saveAndFlush(new Asset("Second laptop", AssetStatus.AVAILABLE));
+        TenantContext.setTenant(secondTenant);
+        Asset secondAsset = assetRepository
+                .saveAndFlush(new Asset("Second laptop", AssetStatus.AVAILABLE));
 
-    TenantContext.setTenant(firstTenant);
-    List<Asset> visibleAssets = assetRepository.findAllByOrderByNameAsc();
+        TenantContext.setTenant(firstTenant);
+        List<Asset> visibleAssets = assetRepository.findAllByOrderByNameAsc();
 
-    assertThat(firstAsset.getTenantId()).isEqualTo(firstTenant.getId());
-    assertThat(secondAsset.getTenantId()).isEqualTo(secondTenant.getId());
-    assertThat(visibleAssets).extracting(Asset::getId).contains(firstAsset.getId());
-    assertThat(visibleAssets).extracting(Asset::getId).doesNotContain(secondAsset.getId());
-    assertThat(assetRepository.findById(secondAsset.getId())).isEmpty();
-  }
+        assertThat(firstAsset.getTenantId()).isEqualTo(firstTenant.getId());
+        assertThat(secondAsset.getTenantId()).isEqualTo(secondTenant.getId());
+        assertThat(visibleAssets).extracting(Asset::getId).contains(firstAsset.getId());
+        assertThat(visibleAssets).extracting(Asset::getId).doesNotContain(secondAsset.getId());
+        assertThat(assetRepository.findById(secondAsset.getId())).isEmpty();
+    }
 
-  private Tenant tenant(String name, String subdomain) {
-    return tenantRepository.saveAndFlush(new Tenant(name, subdomain, null, TenantStatus.ACTIVE));
-  }
+    private Tenant tenant(String name, String subdomain) {
+        return tenantRepository
+                .saveAndFlush(new Tenant(name, subdomain, null, TenantStatus.ACTIVE));
+    }
 }

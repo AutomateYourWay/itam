@@ -8,15 +8,8 @@ import java.util.UUID;
 /** Read-only result for asset availability over a requested date range. */
 @Schema(description = "Read-only availability check result. This query does not change state.")
 public record AvailabilityResponse(
-    UUID assetId,
-    Instant dateFrom,
-    Instant dateTo,
-    @Schema(
-            description =
-                "True when asset lifecycle, active checkout, and RESERVED reservations allow the range.")
-        boolean available,
-    @Schema(
-            description =
-                "True when the asset is currently checked out and overlaps the requested range.")
-        boolean activeCheckoutConflict,
-    List<ReservationResponse> conflictingReservations) {}
+        UUID assetId, Instant dateFrom, Instant dateTo,
+        @Schema(description = "True when asset lifecycle, active checkout, and RESERVED reservations allow the range.") boolean available,
+        @Schema(description = "True when the asset is currently checked out and overlaps the requested range.") boolean activeCheckoutConflict,
+        List<ReservationResponse> conflictingReservations
+) {}

@@ -10,21 +10,21 @@ import java.util.UUID;
 /** Service contract for tenant/company profile use cases. */
 public interface TenantService {
 
-  /** Lists all tenants. */
-  List<TenantResponse> list();
+    /** Lists all tenants. */
+    List<TenantResponse> list();
 
-  /** Returns a tenant by UUID. */
-  TenantResponse get(UUID id);
+    /** Returns a tenant by UUID. */
+    TenantResponse get(UUID id);
 
-  /** Creates a tenant after enforcing subdomain uniqueness. */
-  TenantResponse create(TenantRequest request);
+    /** Creates a tenant after enforcing subdomain uniqueness. */
+    TenantResponse create(TenantRequest request);
 
-  /** Signs up a tenant and creates the first admin user. */
-  TenantSignupResponse signup(TenantSignupRequest request);
+    /** Signs up a tenant and creates the first admin user. */
+    TenantSignupResponse signup(TenantSignupRequest request);
 
-  /** Updates an existing tenant after enforcing subdomain uniqueness. */
-  TenantResponse update(UUID id, TenantRequest request);
+    /** Updates an existing tenant after enforcing subdomain uniqueness. */
+    TenantResponse update(UUID id, TenantRequest request);
 
-  /** Deletes a tenant by UUID. */
-  void delete(UUID id);
+    /** Deletes a tenant by UUID. */
+    void delete(UUID id);
 }

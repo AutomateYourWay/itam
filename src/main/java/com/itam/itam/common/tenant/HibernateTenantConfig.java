@@ -8,15 +8,17 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class HibernateTenantConfig implements HibernatePropertiesCustomizer {
 
-  private final TenantScopedHibernateInterceptor tenantScopedHibernateInterceptor;
+    private final TenantScopedHibernateInterceptor tenantScopedHibernateInterceptor;
 
-  public HibernateTenantConfig(TenantScopedHibernateInterceptor tenantScopedHibernateInterceptor) {
-    this.tenantScopedHibernateInterceptor = tenantScopedHibernateInterceptor;
-  }
+    public HibernateTenantConfig(
+            TenantScopedHibernateInterceptor tenantScopedHibernateInterceptor
+    ) {
+        this.tenantScopedHibernateInterceptor = tenantScopedHibernateInterceptor;
+    }
 
-  @Override
-  public void customize(Map<String, Object> hibernateProperties) {
-    hibernateProperties.put(
-        "hibernate.session_factory.interceptor", tenantScopedHibernateInterceptor);
-  }
+    @Override
+    public void customize(Map<String, Object> hibernateProperties) {
+        hibernateProperties
+                .put("hibernate.session_factory.interceptor", tenantScopedHibernateInterceptor);
+    }
 }

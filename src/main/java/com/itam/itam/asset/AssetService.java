@@ -10,24 +10,24 @@ import java.util.UUID;
 /** Service contract for tenant-scoped asset inventory use cases. */
 public interface AssetService {
 
-  /** Lists assets in the current tenant. */
-  List<AssetResponse> list();
+    /** Lists assets in the current tenant. */
+    List<AssetResponse> list();
 
-  /** Returns an asset from the current tenant by UUID. */
-  AssetResponse get(UUID id);
+    /** Returns an asset from the current tenant by UUID. */
+    AssetResponse get(UUID id);
 
-  /** Creates an asset in the current tenant. */
-  AssetResponse create(AssetRequest request);
+    /** Creates an asset in the current tenant. */
+    AssetResponse create(AssetRequest request);
 
-  /** Updates an asset in the current tenant. */
-  AssetResponse update(UUID id, AssetRequest request);
+    /** Updates an asset in the current tenant. */
+    AssetResponse update(UUID id, AssetRequest request);
 
-  /** Deletes an asset from the current tenant. */
-  void delete(UUID id);
+    /** Deletes an asset from the current tenant. */
+    void delete(UUID id);
 
-  /** Checks out an available or reserved asset to a user. */
-  AssetResponse checkout(UUID id, AssetCheckoutRequest request);
+    /** Checks out an available or reserved asset to a user. */
+    AssetResponse checkout(UUID id, AssetCheckoutRequest request);
 
-  /** Checks in a checked-out asset and returns it to available inventory. */
-  AssetResponse checkin(UUID id, AssetCheckinRequest request);
+    /** Checks in a checked-out asset and returns it to available inventory. */
+    AssetResponse checkin(UUID id, AssetCheckinRequest request);
 }

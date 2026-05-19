@@ -17,170 +17,184 @@ import org.hibernate.annotations.Filter;
 @Entity
 @Table(name = "assets")
 @EntityListeners(com.itam.itam.common.domain.TenantScopedEntityListener.class)
-@Filter(
-    name = TenantScopedEntity.TENANT_FILTER,
-    condition = "tenant_id = :" + TenantScopedEntity.TENANT_ID_PARAMETER)
+@Filter(name = TenantScopedEntity.TENANT_FILTER, condition = "tenant_id = :"
+        + TenantScopedEntity.TENANT_ID_PARAMETER)
 public class Asset extends TenantScopedEntity {
 
-  @Column(nullable = false)
-  private String name;
+    @Column(nullable = false)
+    private String name;
 
-  private String seqsNum;
+    private String seqsNum;
 
-  private UUID locationId;
+    private UUID locationId;
 
-  private UUID checkedOutToId;
+    private UUID checkedOutToId;
 
-  private Instant checkoutFrom;
+    private Instant checkoutFrom;
 
-  private Instant checkoutUntil;
+    private Instant checkoutUntil;
 
-  @Enumerated(EnumType.STRING)
-  @Column(nullable = false)
-  private AssetStatus status;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AssetStatus status;
 
-  private String ain;
+    private String ain;
 
-  private String description;
+    private String description;
 
-  private String manufacturer;
+    private String manufacturer;
 
-  private String biosSerialNumber;
+    private String biosSerialNumber;
 
-  private BigDecimal purchasePrice;
+    private BigDecimal purchasePrice;
 
-  private BigDecimal salvageValue;
+    private BigDecimal salvageValue;
 
-  private LocalDate purchasedOn;
+    private LocalDate purchasedOn;
 
-  private UUID vendorId;
+    private UUID vendorId;
 
-  protected Asset() {}
+    protected Asset() {
+    }
 
-  /** Creates an asset with the required name and lifecycle status. */
-  public Asset(String name, AssetStatus status) {
-    this.name = name;
-    this.status = status;
-  }
+    /** Creates an asset with the required name and lifecycle status. */
+    public Asset(String name, AssetStatus status) {
+        this.name = name;
+        this.status = status;
+    }
 
-  /** Creates an asset with the required tenant, name, and lifecycle status. */
-  public Asset(UUID tenantId, String name, AssetStatus status) {
-    this(name, status);
-    assignTenant(tenantId);
-  }
+    /** Creates an asset with the required tenant, name, and lifecycle status. */
+    public Asset(UUID tenantId, String name, AssetStatus status) {
+        this(name, status);
+        assignTenant(tenantId);
+    }
 
-  public String getName() {
-    return name;
-  }
+    public String getName() {
+        return name;
+    }
 
-  public String getSeqsNum() {
-    return seqsNum;
-  }
+    public String getSeqsNum() {
+        return seqsNum;
+    }
 
-  public UUID getLocationId() {
-    return locationId;
-  }
+    public UUID getLocationId() {
+        return locationId;
+    }
 
-  public UUID getCheckedOutToId() {
-    return checkedOutToId;
-  }
+    public UUID getCheckedOutToId() {
+        return checkedOutToId;
+    }
 
-  public Instant getCheckoutFrom() {
-    return checkoutFrom;
-  }
+    public Instant getCheckoutFrom() {
+        return checkoutFrom;
+    }
 
-  public Instant getCheckoutUntil() {
-    return checkoutUntil;
-  }
+    public Instant getCheckoutUntil() {
+        return checkoutUntil;
+    }
 
-  public AssetStatus getStatus() {
-    return status;
-  }
+    public AssetStatus getStatus() {
+        return status;
+    }
 
-  public String getAin() {
-    return ain;
-  }
+    public String getAin() {
+        return ain;
+    }
 
-  public String getDescription() {
-    return description;
-  }
+    public String getDescription() {
+        return description;
+    }
 
-  public String getManufacturer() {
-    return manufacturer;
-  }
+    public String getManufacturer() {
+        return manufacturer;
+    }
 
-  public String getBiosSerialNumber() {
-    return biosSerialNumber;
-  }
+    public String getBiosSerialNumber() {
+        return biosSerialNumber;
+    }
 
-  public BigDecimal getPurchasePrice() {
-    return purchasePrice;
-  }
+    public BigDecimal getPurchasePrice() {
+        return purchasePrice;
+    }
 
-  public BigDecimal getSalvageValue() {
-    return salvageValue;
-  }
+    public BigDecimal getSalvageValue() {
+        return salvageValue;
+    }
 
-  public LocalDate getPurchasedOn() {
-    return purchasedOn;
-  }
+    public LocalDate getPurchasedOn() {
+        return purchasedOn;
+    }
 
-  public UUID getVendorId() {
-    return vendorId;
-  }
+    public UUID getVendorId() {
+        return vendorId;
+    }
 
-  /** Applies editable asset inventory, assignment, finance, and reference fields. */
-  public void update(
-      String name,
-      String seqsNum,
-      UUID locationId,
-      AssetStatus status,
-      String ain,
-      String description,
-      String manufacturer,
-      String biosSerialNumber,
-      BigDecimal purchasePrice,
-      BigDecimal salvageValue,
-      LocalDate purchasedOn,
-      UUID vendorId) {
-    this.name = name;
-    this.seqsNum = seqsNum;
-    this.locationId = locationId;
-    this.status = status;
-    this.ain = ain;
-    this.description = description;
-    this.manufacturer = manufacturer;
-    this.biosSerialNumber = biosSerialNumber;
-    this.purchasePrice = purchasePrice;
-    this.salvageValue = salvageValue;
-    this.purchasedOn = purchasedOn;
-    this.vendorId = vendorId;
-  }
+    /**
+     * Applies editable asset inventory, assignment, finance, and reference fields.
+     */
+    public void update(
+            String name,
+            String seqsNum,
+            UUID locationId,
+            AssetStatus status,
+            String ain,
+            String description,
+            String manufacturer,
+            String biosSerialNumber,
+            BigDecimal purchasePrice,
+            BigDecimal salvageValue,
+            LocalDate purchasedOn,
+            UUID vendorId
+    ) {
+        this.name = name;
+        this.seqsNum = seqsNum;
+        this.locationId = locationId;
+        this.status = status;
+        this.ain = ain;
+        this.description = description;
+        this.manufacturer = manufacturer;
+        this.biosSerialNumber = biosSerialNumber;
+        this.purchasePrice = purchasePrice;
+        this.salvageValue = salvageValue;
+        this.purchasedOn = purchasedOn;
+        this.vendorId = vendorId;
+    }
 
-  /** Moves this asset into checked-out state with the supplied recipient and checkout window. */
-  public void checkout(
-      UUID checkedOutToId, UUID locationId, Instant checkoutFrom, Instant checkoutUntil) {
-    AssetStateMachine.requireCanCheckout(status);
-    this.checkedOutToId = checkedOutToId;
-    this.locationId = locationId;
-    this.checkoutFrom = checkoutFrom;
-    this.checkoutUntil = checkoutUntil;
-    this.status = AssetStatus.CHECKED_OUT;
-  }
+    /**
+     * Moves this asset into checked-out state with the supplied recipient and
+     * checkout window.
+     */
+    public void checkout(
+            UUID checkedOutToId,
+            UUID locationId,
+            Instant checkoutFrom,
+            Instant checkoutUntil
+    ) {
+        AssetStateMachine.requireCanCheckout(status);
+        this.checkedOutToId = checkedOutToId;
+        this.locationId = locationId;
+        this.checkoutFrom = checkoutFrom;
+        this.checkoutUntil = checkoutUntil;
+        this.status = AssetStatus.CHECKED_OUT;
+    }
 
-  /** Ensures this asset may accept a reservation without mutating its lifecycle state. */
-  public void ensureCanReserve() {
-    AssetStateMachine.requireCanReserve(status);
-  }
+    /**
+     * Ensures this asset may accept a reservation without mutating its lifecycle
+     * state.
+     */
+    public void ensureCanReserve() {
+        AssetStateMachine.requireCanReserve(status);
+    }
 
-  /** Returns this asset from checkout and clears checkout metadata. */
-  public void checkin(UUID returnLocationId, CheckoutCondition condition) {
-    AssetStateMachine.requireCanCheckin(status);
-    locationId = returnLocationId;
-    checkedOutToId = null;
-    checkoutFrom = null;
-    checkoutUntil = null;
-    status =
-        condition == CheckoutCondition.DAMAGED ? AssetStatus.MAINTENANCE : AssetStatus.AVAILABLE;
-  }
+    /** Returns this asset from checkout and clears checkout metadata. */
+    public void checkin(UUID returnLocationId, CheckoutCondition condition) {
+        AssetStateMachine.requireCanCheckin(status);
+        locationId = returnLocationId;
+        checkedOutToId = null;
+        checkoutFrom = null;
+        checkoutUntil = null;
+        status = condition == CheckoutCondition.DAMAGED
+                ? AssetStatus.MAINTENANCE
+                : AssetStatus.AVAILABLE;
+    }
 }

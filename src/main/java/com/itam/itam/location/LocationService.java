@@ -8,13 +8,13 @@ import java.util.UUID;
 /** Service contract for tenant-scoped location management. */
 public interface LocationService {
 
-  List<LocationResponse> list();
+    List<LocationResponse> list();
 
-  LocationResponse get(UUID id);
+    LocationResponse get(UUID id);
 
-  LocationResponse create(LocationRequest request);
+    LocationResponse create(LocationRequest request);
 
-  LocationResponse update(UUID id, LocationRequest request);
+    LocationResponse update(UUID id, LocationRequest request);
 
-  void delete(UUID id);
+    void delete(UUID id);
 }

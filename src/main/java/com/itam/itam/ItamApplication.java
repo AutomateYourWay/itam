@@ -9,8 +9,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class ItamApplication {
 
-  /** Bootstraps the application context and embedded web server. */
-  public static void main(String[] args) {
-    SpringApplication.run(ItamApplication.class, args);
-  }
+    /** Bootstraps the application context and embedded web server. */
+    public static void main(String[] args) {
+        SpringApplication.run(ItamApplication.class, args);
+    }
 }
