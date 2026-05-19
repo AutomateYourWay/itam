@@ -15,10 +15,12 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,6 +32,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 @RequestMapping("/v1/csv/{model}")
 @Tag(name = "CSV Import/Export", description = "Generic CSV workflows for registered models.")
 public class CsvTransferController {
+
+    private static final String USER_HEADER = "X-User-Id";
 
     private final CsvTransferService csvTransferService;
 
@@ -47,19 +51,32 @@ public class CsvTransferController {
     @Operation(summary = "Preview a CSV import")
     public ApiResponse<CsvImportPreviewResponse> preview(
             @PathVariable final String model,
+            @RequestHeader(USER_HEADER) final UUID userId,
             @RequestPart("file") final MultipartFile file,
             @Valid @RequestPart("options") final CsvImportOptions options
     ) {
-        return ApiResponse.success(csvTransferService.preview(model, file, options));
+        return ApiResponse.success(csvTransferService.preview(model, file, options, userId));
     }
 
     @PostMapping("/imports/{importId}")
     @Operation(summary = "Commit a CSV import")
     public ApiResponse<CsvCommitResponse> commit(
             @PathVariable final String model,
-            @PathVariable final UUID importId
+            @PathVariable final UUID importId,
+            @RequestHeader(USER_HEADER) final UUID userId
     ) {
-        return ApiResponse.success(csvTransferService.commit(model, importId));
+        return ApiResponse.success(csvTransferService.commit(model, importId, userId));
+    }
+
+    @DeleteMapping("/imports/{importId}")
+    @Operation(summary = "Cancel a CSV import")
+    public ApiResponse<Void> cancel(
+            @PathVariable final String model,
+            @PathVariable final UUID importId,
+            @RequestHeader(USER_HEADER) final UUID userId
+    ) {
+        csvTransferService.cancel(model, importId, userId);
+        return ApiResponse.success(null);
     }
 
     @PostMapping(value = "/exports", produces = "text/csv")

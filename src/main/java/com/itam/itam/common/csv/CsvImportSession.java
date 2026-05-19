@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import org.hibernate.annotations.Filter;
 
 /**
@@ -22,6 +23,9 @@ public class CsvImportSession extends TenantScopedEntity {
 
     @Column(nullable = false, length = 80)
     private String model;
+
+    @Column(nullable = false)
+    private UUID userId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
@@ -44,12 +48,14 @@ public class CsvImportSession extends TenantScopedEntity {
 
     public CsvImportSession(
             final String model,
+            final UUID userId,
             final long totalRows,
             final long validRows,
             final long invalidRows,
             final Instant expiresAt
     ) {
         this.model = model;
+        this.userId = userId;
         this.status = CsvImportSessionStatus.PREVIEWED;
         this.totalRows = totalRows;
         this.validRows = validRows;
@@ -59,6 +65,10 @@ public class CsvImportSession extends TenantScopedEntity {
 
     public String getModel() {
         return model;
+    }
+
+    public UUID getUserId() {
+        return userId;
     }
 
     public CsvImportSessionStatus getStatus() {

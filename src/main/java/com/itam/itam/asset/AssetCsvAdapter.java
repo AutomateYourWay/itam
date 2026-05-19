@@ -8,6 +8,7 @@ import com.itam.itam.common.csv.CsvRowErrorCollector;
 import com.itam.itam.location.LocationRepository;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -19,6 +20,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Iterator;
+import java.util.stream.Stream;
 import org.apache.commons.csv.CSVPrinter;
 import org.springframework.stereotype.Component;
 
@@ -149,12 +152,12 @@ public class AssetCsvAdapter implements CsvModelAdapter<AssetRequest> {
     public void writeExport(
             final CSVPrinter printer,
             final List<CsvField<AssetRequest>> selectedFields
-    ) throws IOException {
-        try (var assets = assetRepository.streamAllByOrderByNameAsc()) {
-            var iterator = assets.iterator();
+    ) {
+        try (Stream<Asset> assets = assetRepository.streamAllByOrderByNameAsc()) {
+            final Iterator<Asset> iterator = assets.iterator();
             while (iterator.hasNext()) {
-                Asset asset = iterator.next();
-                AssetRequest row = new AssetRequest(
+                final Asset asset = iterator.next();
+                final AssetRequest row = new AssetRequest(
                         asset.getName(),
                         asset.getSeqsNum(),
                         asset.getLocationId(),
@@ -172,6 +175,8 @@ public class AssetCsvAdapter implements CsvModelAdapter<AssetRequest> {
                         selectedFields.stream().map(field -> field.exporter().apply(row)).toList()
                 );
             }
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
         }
     }
 

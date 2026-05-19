@@ -1,6 +1,5 @@
 package com.itam.itam.common.csv;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.csv.CSVPrinter;
@@ -29,5 +28,5 @@ public interface CsvModelAdapter<T> {
     int createAll(List<T> items);
 
     /** Streams existing rows for export. */
-    void writeExport(CSVPrinter printer, List<CsvField<T>> selectedFields) throws IOException;
+    void writeExport(CSVPrinter printer, List<CsvField<T>> selectedFields);
 }

@@ -20,6 +20,12 @@ Tenant-scoped endpoints require:
 X-Tenant-Id: <tenant UUID>
 ```
 
+CSV import session endpoints also require:
+
+```text
+X-User-Id: <user UUID>
+```
+
 ## Tenants
 
 Tenants are also the company profile record.
@@ -424,6 +430,7 @@ Imports are two-phase:
 3. When the user clicks Save, submit only that `importId` to the commit endpoint.
 
 The backend parses CSV with Apache Commons CSV, validates every row, stores only valid mapped preview rows, and reports invalid rows without staging them.
+Each user can have only one active staged import per model. Uploading a new preview for the same user/model automatically deletes that user's previous staged import for that model.
 
 ### List CSV Fields
 
@@ -438,6 +445,7 @@ X-Tenant-Id: <tenant UUID>
 POST /v1/csv/assets/imports/preview
 Content-Type: multipart/form-data
 X-Tenant-Id: <tenant UUID>
+X-User-Id: <user UUID>
 ```
 
 Multipart parts:
@@ -481,9 +489,20 @@ The frontend should keep the returned `importId` for the Save action:
 ```http
 POST /v1/csv/assets/imports/{importId}
 X-Tenant-Id: <tenant UUID>
+X-User-Id: <user UUID>
 ```
 
-No file or mapping is sent on commit. The backend reloads the staged valid rows and runs model-specific validation again. Rows that still pass are created in batches; any staged rows that became invalid are skipped and returned as commit-time errors. Rows that failed preview validation were never staged and are not created.
+No file or mapping is sent on commit. The backend reloads the staged valid rows and runs model-specific validation again. Rows that still pass are created in batches; any staged rows that became invalid are skipped and returned as commit-time errors. Rows that failed preview validation were never staged and are not created. Staged row data is deleted after a successful commit.
+
+### Cancel Asset Import
+
+Deletes staged rows for the supplied import. Use this for the frontend Cancel button.
+
+```http
+DELETE /v1/csv/assets/imports/{importId}
+X-Tenant-Id: <tenant UUID>
+X-User-Id: <user UUID>
+```
 
 ### Export Assets
 

@@ -9,4 +9,7 @@ public interface CsvImportRowRepository extends JpaRepository<CsvImportRow, UUID
 
     /** Loads mapped rows for a preview session in original file order. */
     List<CsvImportRow> findAllByImportIdOrderByRowNumberAsc(UUID importId);
+
+    /** Deletes all staged rows for an import session. */
+    void deleteAllByImportId(UUID importId);
 }
