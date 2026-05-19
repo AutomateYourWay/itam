@@ -1,5 +1,8 @@
 package com.itam.itam.common.csv;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.itam.itam.common.csv.dto.CsvCommitResponse;
 import com.itam.itam.common.csv.dto.CsvExportRequest;
 import com.itam.itam.common.csv.dto.CsvFieldResponse;
@@ -8,6 +11,8 @@ import com.itam.itam.common.csv.dto.CsvImportOptions;
 import com.itam.itam.common.csv.dto.CsvImportPreviewResponse;
 import com.itam.itam.common.csv.dto.CsvPreviewRow;
 import com.itam.itam.common.error.BadRequestException;
+import com.itam.itam.common.error.ConflictException;
+import com.itam.itam.common.error.ResourceNotFoundException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import java.io.BufferedReader;
@@ -17,11 +22,15 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.csv.CSVFormat;
@@ -36,19 +45,34 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class CsvTransferService {
 
+    private static final Duration IMPORT_SESSION_TTL = Duration.ofHours(24);
+    private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() {
+    };
+
     private final Map<String, CsvModelAdapter<?>> adapters;
     private final Validator validator;
     private final TransactionTemplate transactionTemplate;
+    private final CsvImportSessionRepository sessionRepository;
+    private final CsvImportRowRepository rowRepository;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     public CsvTransferService(
             final List<CsvModelAdapter<?>> adapters,
             final Validator validator,
-            final TransactionTemplate transactionTemplate
+            final TransactionTemplate transactionTemplate,
+            final CsvImportSessionRepository sessionRepository,
+            final CsvImportRowRepository rowRepository,
+            final Clock clock
     ) {
         this.adapters = adapters.stream()
                 .collect(Collectors.toUnmodifiableMap(CsvModelAdapter::model, Function.identity()));
         this.validator = validator;
         this.transactionTemplate = transactionTemplate;
+        this.sessionRepository = sessionRepository;
+        this.rowRepository = rowRepository;
+        this.objectMapper = new ObjectMapper();
+        this.clock = clock;
     }
 
     /** Lists the import/export fields supported for a model. */
@@ -65,32 +89,47 @@ public class CsvTransferService {
         CsvModelAdapter<T> adapter = adapter(model);
         List<CsvImportCandidate<T>> candidates = parse(file, options, adapter);
         adapter.validateImport(candidates);
-        return toPreview(adapter.model(), candidates);
+        CsvImportSession session = storeSession(adapter.model(), candidates);
+        return toPreview(session.getId(), adapter.model(), candidates);
     }
 
-    /** Parses, validates, and atomically creates all rows if no errors exist. */
-    public <T> CsvCommitResponse commit(
-            final String model,
-            final MultipartFile file,
-            final CsvImportOptions options
-    ) {
+    /** Validates and atomically creates all rows from a stored preview. */
+    public <T> CsvCommitResponse commit(final String model, final UUID importId) {
         CsvModelAdapter<T> adapter = adapter(model);
-        List<CsvImportCandidate<T>> candidates = parse(file, options, adapter);
-        adapter.validateImport(candidates);
-        List<CsvImportError> errors = flattenErrors(candidates);
-        if (!errors.isEmpty()) {
-            long invalidRows = candidates.stream().filter(candidate -> !candidate.valid()).count();
-            return new CsvCommitResponse(
-                    adapter.model(),
-                    candidates.size(),
-                    0,
-                    invalidRows,
-                    errors
-            );
+        CsvImportSession session = sessionRepository.findById(importId).orElseThrow(
+                () -> new ResourceNotFoundException("CSV import not found: " + importId)
+        );
+        if (!session.getModel().equals(adapter.model())) {
+            throw new BadRequestException("CSV import " + importId + " is not for model " + model);
         }
-        List<T> items = candidates.stream().map(CsvImportCandidate::item).toList();
-        int createdRows = transactionTemplate.execute(status -> adapter.createAll(items));
-        return new CsvCommitResponse(adapter.model(), candidates.size(), createdRows, 0, List.of());
+        if (session.getStatus() == CsvImportSessionStatus.COMMITTED) {
+            throw new ConflictException("CSV import has already been committed");
+        }
+        if (Instant.now(clock).isAfter(session.getExpiresAt())) {
+            throw new ConflictException("CSV import has expired. Upload the CSV again.");
+        }
+        List<CsvImportCandidate<T>> candidates = loadCandidates(importId, adapter);
+        adapter.validateImport(candidates);
+        List<CsvImportCandidate<T>> validCandidates = candidates.stream()
+                .filter(CsvImportCandidate::valid).toList();
+        List<CsvImportError> errors = candidates.stream().filter(candidate -> !candidate.valid())
+                .flatMap(candidate -> candidate.errors().stream()).toList();
+        long invalidRows = session.getInvalidRows() + candidates.size() - validCandidates.size();
+        List<T> items = validCandidates.stream().map(CsvImportCandidate::item).toList();
+        int createdRows = transactionTemplate.execute(status -> {
+            session.updateCounts(validCandidates.size(), invalidRows);
+            session.markCommitted();
+            sessionRepository.save(session);
+            return adapter.createAll(items);
+        });
+        return new CsvCommitResponse(
+                importId,
+                adapter.model(),
+                session.getTotalRows(),
+                createdRows,
+                invalidRows,
+                errors
+        );
     }
 
     /** Streams a CSV export for the selected model fields. */
@@ -180,6 +219,58 @@ public class CsvTransferService {
         );
     }
 
+    private <T> CsvImportCandidate<T> parseStoredRow(
+            final CsvImportRow row,
+            final CsvModelAdapter<T> adapter
+    ) {
+        Map<String, String> rawValues = readValues(row);
+        Map<String, Object> previewValues = new LinkedHashMap<>();
+        rawValues.forEach((field, value) -> previewValues.put(field, blankToNull(value)));
+        CsvRowErrorCollector errors = new CsvRowErrorCollector(row.getRowNumber());
+        T item = adapter.parse(row.getRowNumber(), rawValues, errors);
+        if (item != null) {
+            for (ConstraintViolation<T> violation : validator.validate(item)) {
+                errors.add(violation.getPropertyPath().toString(), null, violation.getMessage());
+            }
+        }
+        return new CsvImportCandidate<>(row.getRowNumber(), previewValues, item, errors.errors());
+    }
+
+    private <T> List<CsvImportCandidate<T>> loadCandidates(
+            final UUID importId,
+            final CsvModelAdapter<T> adapter
+    ) {
+        return rowRepository.findAllByImportIdOrderByRowNumberAsc(importId).stream()
+                .map(row -> parseStoredRow(row, adapter)).toList();
+    }
+
+    private <T> CsvImportSession storeSession(
+            final String model,
+            final List<CsvImportCandidate<T>> candidates
+    ) {
+        long invalidRows = candidates.stream().filter(candidate -> !candidate.valid()).count();
+        CsvImportSession session = new CsvImportSession(
+                model,
+                candidates.size(),
+                candidates.size() - invalidRows,
+                invalidRows,
+                Instant.now(clock).plus(IMPORT_SESSION_TTL)
+        );
+        return transactionTemplate.execute(status -> {
+            CsvImportSession savedSession = sessionRepository.save(session);
+            List<CsvImportRow> rows = candidates.stream().filter(CsvImportCandidate::valid)
+                    .map(
+                            candidate -> new CsvImportRow(
+                                    savedSession.getId(),
+                                    candidate.rowNumber(),
+                                    writeValues(candidate.values())
+                            )
+                    ).toList();
+            rowRepository.saveAll(rows);
+            return savedSession;
+        });
+    }
+
     private <T> void validateMapping(
             final CsvImportOptions options,
             final Map<String, CsvField<T>> importFields
@@ -228,6 +319,7 @@ public class CsvTransferService {
     }
 
     private CsvImportPreviewResponse toPreview(
+            final UUID importId,
             final String model,
             final List<? extends CsvImportCandidate<?>> candidates
     ) {
@@ -242,6 +334,7 @@ public class CsvTransferService {
                 ).toList();
         List<CsvImportError> errors = flattenErrors(candidates);
         return new CsvImportPreviewResponse(
+                importId,
                 model,
                 candidates.size(),
                 rows.stream().filter(CsvPreviewRow::valid).count(),
@@ -268,6 +361,25 @@ public class CsvTransferService {
 
     private Object blankToNull(final String value) {
         return value == null || value.isBlank() ? null : value;
+    }
+
+    private String writeValues(final Map<String, Object> values) {
+        try {
+            return objectMapper.writeValueAsString(values);
+        } catch (JsonProcessingException ex) {
+            throw new BadRequestException("Unable to store CSV import preview");
+        }
+    }
+
+    private Map<String, String> readValues(final CsvImportRow row) {
+        try {
+            Map<String, String> values = objectMapper.readValue(row.getValuesJson(), STRING_MAP);
+            return new LinkedHashMap<>(values);
+        } catch (JsonProcessingException ex) {
+            throw new BadRequestException(
+                    "Unable to read stored CSV import row " + row.getRowNumber()
+            );
+        }
     }
 
     private static final class CsvWriteException extends RuntimeException {

@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -52,14 +53,13 @@ public class CsvTransferController {
         return ApiResponse.success(csvTransferService.preview(model, file, options));
     }
 
-    @PostMapping(value = "/imports", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping("/imports/{importId}")
     @Operation(summary = "Commit a CSV import")
     public ApiResponse<CsvCommitResponse> commit(
             @PathVariable final String model,
-            @RequestPart("file") final MultipartFile file,
-            @Valid @RequestPart("options") final CsvImportOptions options
+            @PathVariable final UUID importId
     ) {
-        return ApiResponse.success(csvTransferService.commit(model, file, options));
+        return ApiResponse.success(csvTransferService.commit(model, importId));
     }
 
     @PostMapping(value = "/exports", produces = "text/csv")

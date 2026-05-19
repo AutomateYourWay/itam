@@ -417,12 +417,13 @@ X-Tenant-Id: <tenant UUID>
 
 CSV workflows are generic by model. Assets are available as the `assets` model, and future models can be added by registering another CSV adapter.
 
-Imports are two-phase and stateless:
+Imports are two-phase:
 
 1. Upload the CSV to preview with the frontend-defined column mapping.
-2. When the user clicks Save, submit the same CSV and mapping to the commit endpoint.
+2. The preview response returns an `importId`.
+3. When the user clicks Save, submit only that `importId` to the commit endpoint.
 
-The backend parses CSV with Apache Commons CSV, validates every row before writing, and commits only when the complete file is valid.
+The backend parses CSV with Apache Commons CSV, validates every row, stores only valid mapped preview rows, and reports invalid rows without staging them.
 
 ### List CSV Fields
 
@@ -459,17 +460,30 @@ options: application/json
 }
 ```
 
-The response includes row previews, valid/invalid counts, and all row errors. `status` supports `AVAILABLE`, `MAINTENANCE`, and `RETIRED` for imports. Use the checkout endpoint for `CHECKED_OUT`.
+The response includes row previews, valid/invalid counts, and all row errors. Only valid rows are stored for the later Save action. `status` supports `AVAILABLE`, `MAINTENANCE`, and `RETIRED` for imports. Use the checkout endpoint for `CHECKED_OUT`.
+
+The frontend should keep the returned `importId` for the Save action:
+
+```json
+{
+  "importId": "00000000-0000-0000-0000-000000000100",
+  "model": "assets",
+  "totalRows": 2,
+  "validRows": 2,
+  "invalidRows": 0,
+  "rows": [],
+  "errors": []
+}
+```
 
 ### Commit Asset Import
 
 ```http
-POST /v1/csv/assets/imports
-Content-Type: multipart/form-data
+POST /v1/csv/assets/imports/{importId}
 X-Tenant-Id: <tenant UUID>
 ```
 
-Uses the same multipart shape as preview. If any row is invalid, no assets are created and the response returns the errors. If all rows are valid, assets are created in batches.
+No file or mapping is sent on commit. The backend reloads the staged valid rows and runs model-specific validation again. Rows that still pass are created in batches; any staged rows that became invalid are skipped and returned as commit-time errors. Rows that failed preview validation were never staged and are not created.
 
 ### Export Assets
 

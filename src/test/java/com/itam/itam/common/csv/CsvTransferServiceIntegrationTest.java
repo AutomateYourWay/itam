@@ -40,6 +40,9 @@ class CsvTransferServiceIntegrationTest {
     @Autowired
     private AssetRepository assetRepository;
 
+    @Autowired
+    private CsvImportRowRepository rowRepository;
+
     private Location location;
 
     @BeforeEach
@@ -69,12 +72,42 @@ class CsvTransferServiceIntegrationTest {
 
         var preview = csvTransferService.preview("assets", file(csv), options());
 
+        assertThat(preview.importId()).isNotNull();
         assertThat(preview.totalRows()).isEqualTo(4);
         assertThat(preview.validRows()).isZero();
         assertThat(preview.invalidRows()).isEqualTo(4);
         assertThat(preview.errors()).extracting("field")
                 .contains("name", "status", "purchasePrice", "ain");
+        assertThat(rowRepository.findAll()).isEmpty();
         assertThat(assetRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void previewStagesOnlyValidRowsAndCommitCreatesValidSubset() {
+        String csv = """
+                Asset Name,AIN,Status,Location ID,Purchase Price
+                Laptop,CSV-MIX-1,AVAILABLE,%s,1200.00
+                ,CSV-MIX-2,AVAILABLE,%s,30.00
+                Monitor,CSV-MIX-3,MAINTENANCE,%s,300.00
+                Phone,CSV-MIX-4,CHECKED_OUT,%s,500.00
+                """
+                .formatted(location.getId(), location.getId(), location.getId(), location.getId());
+
+        var preview = csvTransferService.preview("assets", file(csv), options());
+
+        assertThat(preview.totalRows()).isEqualTo(4);
+        assertThat(preview.validRows()).isEqualTo(2);
+        assertThat(preview.invalidRows()).isEqualTo(2);
+        assertThat(rowRepository.findAll()).hasSize(2);
+
+        var commit = csvTransferService.commit("assets", preview.importId());
+
+        assertThat(commit.totalRows()).isEqualTo(4);
+        assertThat(commit.createdRows()).isEqualTo(2);
+        assertThat(commit.invalidRows()).isEqualTo(2);
+        assertThat(commit.errors()).isEmpty();
+        assertThat(assetRepository.findAll()).extracting("ain")
+                .containsExactlyInAnyOrder("CSV-MIX-1", "CSV-MIX-3");
     }
 
     @Test
@@ -85,8 +118,10 @@ class CsvTransferServiceIntegrationTest {
                 Monitor,CSV-AIN-2,MAINTENANCE,%s,300.00
                 """.formatted(location.getId(), location.getId());
 
-        var commit = csvTransferService.commit("assets", file(csv), options());
+        var preview = csvTransferService.preview("assets", file(csv), options());
+        var commit = csvTransferService.commit("assets", preview.importId());
 
+        assertThat(commit.importId()).isEqualTo(preview.importId());
         assertThat(commit.createdRows()).isEqualTo(2);
         assertThat(commit.errors()).isEmpty();
         assertThat(assetRepository.findAll()).hasSize(2);
