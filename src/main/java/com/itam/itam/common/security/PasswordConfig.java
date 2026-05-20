@@ -12,6 +12,6 @@ public class PasswordConfig {
     /** Uses BCrypt for one-way password hashing. */
     @Bean
     PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+        return new BCryptPasswordEncoder(12);
     }
 }

@@ -14,10 +14,86 @@ OpenAPI JSON: http://localhost:8080/api/v3/api-docs
 OpenAPI YAML: http://localhost:8080/api/v3/api-docs.yaml
 ```
 
-Tenant-scoped endpoints require:
+Most endpoints require a JWT access token:
 
 ```text
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
+```
+
+The tenant is read from the validated JWT, so React clients do not need to send `X-Tenant-Id` after sign-in.
+
+Public endpoints:
+
+```text
+POST /v1/auth/sign-in
+POST /v1/tenants/signup
+```
+
+Role-protected endpoint groups:
+
+```text
+/v1/tenants/** requires ADMIN
+/v1/users/** requires ADMIN or MANAGER
+All other protected endpoints require any valid authenticated user
+```
+
+## Authentication
+
+### Sign In
+
+Authenticates an active user in an active tenant and returns a short-lived JWT access token for React clients.
+
+```http
+POST /v1/auth/sign-in
+Content-Type: application/json
+```
+
+```json
+{
+  "tenantId": "00000000-0000-0000-0000-000000000001",
+  "email": "admin@acme.test",
+  "password": "secret123"
+}
+```
+
+Example response:
+
+```json
+{
+  "success": true,
+  "message": "OK",
+  "data": {
+    "tokenType": "Bearer",
+    "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+    "expiresAt": "2026-05-19T21:30:00Z",
+    "user": {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "tenantId": "00000000-0000-0000-0000-000000000001",
+      "firstName": "Ada",
+      "lastName": "Admin",
+      "email": "admin@acme.test",
+      "role": "ADMIN",
+      "status": "ACTIVE"
+    }
+  },
+  "timestamp": "2026-05-19T21:15:00Z"
+}
+```
+
+### Current User
+
+```http
+GET /v1/auth/me
+Authorization: Bearer <access token>
+```
+
+### Sign Out
+
+The API is stateless. Sign-out confirms the flow after the React client discards its local token.
+
+```http
+POST /v1/auth/sign-out
+Authorization: Bearer <access token>
 ```
 
 ## Tenants
@@ -28,12 +104,14 @@ Tenants are also the company profile record.
 
 ```http
 GET /v1/tenants
+Authorization: Bearer <access token>
 ```
 
 ### Get Tenant
 
 ```http
 GET /v1/tenants/{id}
+Authorization: Bearer <access token>
 ```
 
 ### Create Tenant
@@ -41,6 +119,7 @@ GET /v1/tenants/{id}
 ```http
 POST /v1/tenants
 Content-Type: application/json
+Authorization: Bearer <access token>
 ```
 
 ```json
@@ -88,6 +167,7 @@ Content-Type: application/json
 ```http
 PUT /v1/tenants/{id}
 Content-Type: application/json
+Authorization: Bearer <access token>
 ```
 
 Uses the same body as create.
@@ -96,6 +176,7 @@ Uses the same body as create.
 
 ```http
 DELETE /v1/tenants/{id}
+Authorization: Bearer <access token>
 ```
 
 ## Users
@@ -118,14 +199,14 @@ ACTIVE, INACTIVE, OFFBOARDED
 
 ```http
 GET /v1/users
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Get User
 
 ```http
 GET /v1/users/{id}
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Create User
@@ -133,7 +214,7 @@ X-Tenant-Id: <tenant UUID>
 ```http
 POST /v1/users
 Content-Type: application/json
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ```json
@@ -165,7 +246,7 @@ X-Tenant-Id: <tenant UUID>
 ```http
 PUT /v1/users/{id}
 Content-Type: application/json
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 Uses the same body as create.
@@ -174,7 +255,7 @@ Uses the same body as create.
 
 ```http
 DELETE /v1/users/{id}
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ## Locations
@@ -185,14 +266,14 @@ Locations are tenant-scoped and can be referenced by assets, checkouts, check-in
 
 ```http
 GET /v1/locations
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Get Location
 
 ```http
 GET /v1/locations/{id}
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Create Location
@@ -200,7 +281,7 @@ X-Tenant-Id: <tenant UUID>
 ```http
 POST /v1/locations
 Content-Type: application/json
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ```json
@@ -219,7 +300,7 @@ X-Tenant-Id: <tenant UUID>
 ```http
 PUT /v1/locations/{id}
 Content-Type: application/json
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 Uses the same body as create. `parentLocationId` must point to an existing location in the same tenant and cannot be the location itself.
@@ -228,7 +309,7 @@ Uses the same body as create. `parentLocationId` must point to an existing locat
 
 ```http
 DELETE /v1/locations/{id}
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ## Assets
@@ -247,14 +328,14 @@ AVAILABLE, CHECKED_OUT, MAINTENANCE, RETIRED
 
 ```http
 GET /v1/assets
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Get Asset
 
 ```http
 GET /v1/assets/{id}
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Create Asset
@@ -262,7 +343,7 @@ X-Tenant-Id: <tenant UUID>
 ```http
 POST /v1/assets
 Content-Type: application/json
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ```json
@@ -287,7 +368,7 @@ X-Tenant-Id: <tenant UUID>
 ```http
 PUT /v1/assets/{id}
 Content-Type: application/json
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 Uses the same body as create.
@@ -303,7 +384,7 @@ No checkout history table is written; checkout state is stored on the asset row.
 ```http
 POST /v1/assets/{id}/checkout
 Content-Type: application/json
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ```json
@@ -327,7 +408,7 @@ When `returnLocationId` is omitted, the asset keeps its current location. When s
 ```http
 POST /v1/assets/{id}/checkin
 Content-Type: application/json
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ```json
@@ -343,14 +424,14 @@ X-Tenant-Id: <tenant UUID>
 
 ```http
 GET /v1/assets/{id}/reservations
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Get Asset Reservation
 
 ```http
 GET /v1/assets/{id}/reservations/{reservationId}
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Reserve Asset
@@ -362,7 +443,7 @@ Reservations do not change the asset state. New reservations start in `RESERVED`
 ```http
 POST /v1/assets/{id}/reservations
 Content-Type: application/json
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ```json
@@ -381,7 +462,7 @@ Cancels a reservation while it is still `RESERVED`. This frees the date range fo
 
 ```http
 POST /v1/assets/{id}/reservations/{reservationId}/cancel
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Check Asset Availability
@@ -390,7 +471,7 @@ Read-only query. It does not change asset or reservation state. It returns `avai
 
 ```http
 GET /v1/assets/{id}/availability?dateFrom=2026-05-20T09:00:00Z&dateTo=2026-05-22T17:00:00Z
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 Example response:
@@ -410,7 +491,7 @@ Example response:
 
 ```http
 DELETE /v1/assets/{id}
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ## Reservations
@@ -428,7 +509,7 @@ Filters reservations across the current tenant by optional criteria. When both `
 
 ```http
 GET /v1/reservations/filter?locationId=00000000-0000-0000-0000-000000000002&dateFrom=2026-05-20T00:00:00Z&dateTo=2026-05-23T00:00:00Z
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 Supported query parameters:

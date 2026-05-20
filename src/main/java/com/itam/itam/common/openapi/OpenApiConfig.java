@@ -6,19 +6,22 @@ import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
-import io.swagger.v3.oas.models.media.StringSchema;
-import io.swagger.v3.oas.models.parameters.Parameter;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.HandlerMethod;
 
-/** Configures generated OpenAPI metadata and tenant header documentation. */
+/** Configures generated OpenAPI metadata and JWT bearer authentication docs. */
 @Configuration
 public class OpenApiConfig {
 
-    private static final String TENANT_HEADER = "X-Tenant-Id";
+    private static final String BEARER_AUTH = "bearerAuth";
+    private static final String AUTH_CONTROLLER = "com.itam.itam.auth.AuthController";
+    private static final String TENANT_CONTROLLER = "com.itam.itam.tenant.TenantController";
+    private static final String SIGN_IN_METHOD = "signIn";
+    private static final String SIGNUP_METHOD = "signup";
 
     /**
      * Defines API-level metadata shown in Swagger UI and exported OpenAPI specs.
@@ -35,28 +38,33 @@ public class OpenApiConfig {
                 )
                 .components(
                         new Components().addSecuritySchemes(
-                                TENANT_HEADER,
-                                new SecurityScheme().type(SecurityScheme.Type.APIKEY)
-                                        .in(SecurityScheme.In.HEADER).name(TENANT_HEADER)
-                                        .description("Tenant UUID for tenant-scoped endpoints.")
+                                BEARER_AUTH,
+                                new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer")
+                                        .bearerFormat("JWT").description(
+                                                "JWT access token returned by /api/v1/auth/sign-in."
+                                        )
                         )
                 );
     }
 
-    /** Adds the tenant header parameter to tenant-scoped controller operations. */
+    /** Marks protected operations as requiring a JWT bearer token. */
     @Bean
-    OperationCustomizer tenantHeaderCustomizer() {
+    OperationCustomizer bearerAuthCustomizer() {
         return (Operation operation, HandlerMethod handlerMethod) -> {
-            String packageName = handlerMethod.getBeanType().getPackageName();
-            if (packageName.endsWith(".asset") || packageName.endsWith(".location")
-                    || packageName.endsWith(".reservation") || packageName.endsWith(".user")) {
-                operation.addParametersItem(
-                        new Parameter().in("header").name(TENANT_HEADER).required(true)
-                                .description("Tenant UUID returned by signup or the Tenants API.")
-                                .schema(new StringSchema().format("uuid"))
-                );
+            if (!isPublicOperation(handlerMethod)) {
+                operation.addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH));
             }
             return operation;
         };
+    }
+
+    private boolean isPublicOperation(final HandlerMethod handlerMethod) {
+        final String controllerName = handlerMethod.getBeanType().getName();
+        final String methodName = handlerMethod.getMethod().getName();
+        final boolean isPublicAuthOperation = AUTH_CONTROLLER.equals(controllerName)
+                && SIGN_IN_METHOD.equals(methodName);
+        final boolean isTenantSignup = TENANT_CONTROLLER.equals(controllerName)
+                && SIGNUP_METHOD.equals(methodName);
+        return isPublicAuthOperation || isTenantSignup;
     }
 }

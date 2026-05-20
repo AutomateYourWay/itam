@@ -1,5 +1,6 @@
 package com.itam.itam.common.error;
 
+import com.itam.itam.auth.AuthenticationFailedException;
 import com.itam.itam.common.response.ApiResponse;
 import com.itam.itam.common.tenant.TenantIsolationException;
 import com.itam.itam.common.tenant.TenantRequiredException;
@@ -29,6 +30,15 @@ public class RestExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     ResponseEntity<ApiResponse<Void>> handleConflict(final ConflictException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    /** Handles failed credential and token authentication with a 401 response. */
+    @ExceptionHandler(AuthenticationFailedException.class)
+    ResponseEntity<ApiResponse<Void>> handleAuthenticationFailed(
+            final AuthenticationFailedException ex
+    ) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiResponse.error(ex.getMessage()));
     }
 
     /**

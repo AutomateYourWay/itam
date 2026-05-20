@@ -1,0 +1,97 @@
+package com.itam.itam.auth;
+
+import com.itam.itam.auth.JwtService.TokenIssue;
+import com.itam.itam.auth.dto.SignInRequest;
+import com.itam.itam.auth.dto.SignInResponse;
+import com.itam.itam.common.error.ResourceNotFoundException;
+import com.itam.itam.common.tenant.TenantContext;
+import com.itam.itam.tenant.Tenant;
+import com.itam.itam.tenant.TenantRepository;
+import com.itam.itam.tenant.TenantStatus;
+import com.itam.itam.user.User;
+import com.itam.itam.user.UserRepository;
+import com.itam.itam.user.UserStatus;
+import com.itam.itam.user.dto.UserResponse;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Default authentication service backed by tenant-scoped users and JWTs. */
+@Service
+@Transactional(readOnly = true)
+public class AuthServiceImpl implements AuthService {
+
+    private static final String BEARER_TOKEN_TYPE = "Bearer";
+    private static final String INVALID_CREDENTIALS = "Invalid email or password";
+
+    private final TenantRepository tenantRepository;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+
+    public AuthServiceImpl(
+            final TenantRepository tenantRepository,
+            final UserRepository userRepository,
+            final PasswordEncoder passwordEncoder,
+            final JwtService jwtService
+    ) {
+        this.tenantRepository = tenantRepository;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+    }
+
+    @Override
+    public SignInResponse signIn(final SignInRequest request) {
+        final Tenant tenant = tenantRepository.findById(request.tenantId())
+                .orElseThrow(() -> new AuthenticationFailedException(INVALID_CREDENTIALS));
+        if (tenant.getStatus() != TenantStatus.ACTIVE) {
+            throw new AuthenticationFailedException(INVALID_CREDENTIALS);
+        }
+
+        final java.util.Optional<Tenant> previousTenant = TenantContext.getTenant();
+        try {
+            TenantContext.setTenant(tenant);
+            final User user = userRepository.findByEmailIgnoreCase(request.email())
+                    .orElseThrow(() -> new AuthenticationFailedException(INVALID_CREDENTIALS));
+            ensureCanSignIn(user, request.password());
+            final TokenIssue tokenIssue = jwtService.issueAccessToken(user);
+            return new SignInResponse(
+                    BEARER_TOKEN_TYPE,
+                    tokenIssue.token(),
+                    tokenIssue.expiresAt(),
+                    UserResponse.from(user)
+            );
+        } finally {
+            previousTenant.ifPresentOrElse(TenantContext::setTenant, TenantContext::clear);
+        }
+    }
+
+    @Override
+    public UserResponse currentUser(final AuthenticatedUser authenticatedUser) {
+        final Tenant tenant = tenantRepository.findById(authenticatedUser.tenantId()).orElseThrow(
+                () -> new ResourceNotFoundException(
+                        "Tenant not found: " + authenticatedUser.tenantId()
+                )
+        );
+        final java.util.Optional<Tenant> previousTenant = TenantContext.getTenant();
+        try {
+            TenantContext.setTenant(tenant);
+            return userRepository.findById(authenticatedUser.userId()).map(UserResponse::from)
+                    .orElseThrow(
+                            () -> new ResourceNotFoundException(
+                                    "User not found: " + authenticatedUser.userId()
+                            )
+                    );
+        } finally {
+            previousTenant.ifPresentOrElse(TenantContext::setTenant, TenantContext::clear);
+        }
+    }
+
+    private void ensureCanSignIn(final User user, final String password) {
+        final boolean invalidPassword = !passwordEncoder.matches(password, user.getPasswordHash());
+        if (invalidPassword || user.getStatus() != UserStatus.ACTIVE) {
+            throw new AuthenticationFailedException(INVALID_CREDENTIALS);
+        }
+    }
+}
