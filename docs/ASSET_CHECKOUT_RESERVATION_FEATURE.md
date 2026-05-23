@@ -66,14 +66,17 @@ Availability:
 All asset and reservation endpoints require:
 
 ```text
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
+
+The tenant is resolved from the signed JWT. Frontend clients should not send `tenantId`, `subdomain`, or `X-Tenant-Id` for these requests.
 
 ### Check Out
 
 ```http
 POST /api/v1/assets/{assetId}/checkout
 Content-Type: application/json
+Authorization: Bearer <access token>
 ```
 
 Request:
@@ -114,6 +117,7 @@ Common failures:
 ```http
 POST /api/v1/assets/{assetId}/checkin
 Content-Type: application/json
+Authorization: Bearer <access token>
 ```
 
 Request:
@@ -148,6 +152,7 @@ Common failures:
 ```http
 POST /api/v1/assets/{assetId}/reservations
 Content-Type: application/json
+Authorization: Bearer <access token>
 ```
 
 Request:
@@ -202,6 +207,7 @@ On success:
 
 ```http
 POST /api/v1/assets/{assetId}/reservations/{reservationId}/cancel
+Authorization: Bearer <access token>
 ```
 
 Only `RESERVED` reservations can be cancelled.
@@ -210,6 +216,7 @@ Only `RESERVED` reservations can be cancelled.
 
 ```http
 GET /api/v1/assets/{assetId}/availability?dateFrom=2026-05-24T09:00:00Z&dateTo=2026-05-26T17:00:00Z
+Authorization: Bearer <access token>
 ```
 
 Response:

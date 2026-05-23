@@ -33,7 +33,7 @@ public class SecurityConfig {
     private static final List<String> ALLOWED_METHODS = List
             .of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
     private static final List<String> ALLOWED_HEADERS = List
-            .of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "X-Tenant-Id");
+            .of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE);
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final SignInRateLimitFilter signInRateLimitFilter;

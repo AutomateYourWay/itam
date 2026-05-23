@@ -20,7 +20,8 @@ Most endpoints require a JWT access token:
 Authorization: Bearer <access token>
 ```
 
-The tenant is read from the validated JWT, so React clients do not need to send `X-Tenant-Id` after sign-in.
+The tenant is read from the validated JWT. React clients must not send `X-Tenant-Id` after sign-in.
+Some responses include `tenantId` as data, but the frontend must not send `tenantId` or `subdomain` on protected requests. Send only the bearer token.
 
 Public endpoints:
 
