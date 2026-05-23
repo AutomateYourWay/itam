@@ -50,7 +50,7 @@ Content-Type: application/json
 
 ```json
 {
-  "tenantId": "00000000-0000-0000-0000-000000000001",
+  "subdomain": "acme",
   "email": "admin@acme.test",
   "password": "secret123"
 }
@@ -94,12 +94,6 @@ The API is stateless. Sign-out confirms the flow after the React client discards
 ```http
 POST /v1/auth/sign-out
 Authorization: Bearer <access token>
-```
-
-CSV import session endpoints also require:
-
-```text
-X-User-Id: <user UUID>
 ```
 
 ## Tenants
@@ -517,7 +511,7 @@ Each user can have only one active staged import per model. Uploading a new prev
 
 ```http
 GET /v1/csv/assets/fields
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Preview Asset Import
@@ -525,8 +519,7 @@ X-Tenant-Id: <tenant UUID>
 ```http
 POST /v1/csv/assets/imports/preview
 Content-Type: multipart/form-data
-X-Tenant-Id: <tenant UUID>
-X-User-Id: <user UUID>
+Authorization: Bearer <access token>
 ```
 
 Multipart parts:
@@ -569,8 +562,7 @@ The frontend should keep the returned `importId` for the Save action:
 
 ```http
 POST /v1/csv/assets/imports/{importId}
-X-Tenant-Id: <tenant UUID>
-X-User-Id: <user UUID>
+Authorization: Bearer <access token>
 ```
 
 No file or mapping is sent on commit. The backend reloads the staged valid rows and runs model-specific validation again. Rows that still pass are created in batches; any staged rows that became invalid are skipped and returned as commit-time errors. Rows that failed preview validation were never staged and are not created. Staged row data is deleted after a successful commit.
@@ -581,8 +573,7 @@ Deletes staged rows for the supplied import. Use this for the frontend Cancel bu
 
 ```http
 DELETE /v1/csv/assets/imports/{importId}
-X-Tenant-Id: <tenant UUID>
-X-User-Id: <user UUID>
+Authorization: Bearer <access token>
 ```
 
 ### Export Assets
@@ -591,7 +582,7 @@ X-User-Id: <user UUID>
 POST /v1/csv/assets/exports
 Content-Type: application/json
 Accept: text/csv
-X-Tenant-Id: <tenant UUID>
+Authorization: Bearer <access token>
 ```
 
 ```json

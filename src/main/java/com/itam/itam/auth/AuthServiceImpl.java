@@ -43,7 +43,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public SignInResponse signIn(final SignInRequest request) {
-        final Tenant tenant = tenantRepository.findById(request.tenantId())
+        final Tenant tenant = tenantRepository.findBySubdomainIgnoreCase(request.subdomain())
                 .orElseThrow(() -> new AuthenticationFailedException(INVALID_CREDENTIALS));
         if (tenant.getStatus() != TenantStatus.ACTIVE) {
             throw new AuthenticationFailedException(INVALID_CREDENTIALS);

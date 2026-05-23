@@ -25,6 +25,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String ROLE_PREFIX = "ROLE_";
+    private static final String SIGN_IN_PATH = "/v1/auth/sign-in";
+    private static final String TENANT_SIGNUP_PATH = "/v1/tenants/signup";
 
     private final JwtService jwtService;
     private final TenantRepository tenantRepository;
@@ -67,6 +69,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.clearContext();
             TenantContext.clear();
         }
+    }
+
+    /** Public routes must not fail because the browser still has a stale token. */
+    @Override
+    protected boolean shouldNotFilter(final HttpServletRequest request) {
+        final String servletPath = request.getServletPath();
+        return SIGN_IN_PATH.equals(servletPath) || TENANT_SIGNUP_PATH.equals(servletPath);
     }
 
     private Authentication toAuthentication(final AuthenticatedUser authenticatedUser) {

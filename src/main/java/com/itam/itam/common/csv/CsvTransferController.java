@@ -1,5 +1,6 @@
 package com.itam.itam.common.csv;
 
+import com.itam.itam.auth.AuthenticatedUser;
 import com.itam.itam.common.csv.dto.CsvCommitResponse;
 import com.itam.itam.common.csv.dto.CsvExportRequest;
 import com.itam.itam.common.csv.dto.CsvFieldResponse;
@@ -15,12 +16,12 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,8 +33,6 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 @RequestMapping("/v1/csv/{model}")
 @Tag(name = "CSV Import/Export", description = "Generic CSV workflows for registered models.")
 public class CsvTransferController {
-
-    private static final String USER_HEADER = "X-User-Id";
 
     private final CsvTransferService csvTransferService;
 
@@ -51,11 +50,13 @@ public class CsvTransferController {
     @Operation(summary = "Preview a CSV import")
     public ApiResponse<CsvImportPreviewResponse> preview(
             @PathVariable final String model,
-            @RequestHeader(USER_HEADER) final UUID userId,
+            @AuthenticationPrincipal final AuthenticatedUser authenticatedUser,
             @RequestPart("file") final MultipartFile file,
             @Valid @RequestPart("options") final CsvImportOptions options
     ) {
-        return ApiResponse.success(csvTransferService.preview(model, file, options, userId));
+        return ApiResponse.success(
+                csvTransferService.preview(model, file, options, authenticatedUser.userId())
+        );
     }
 
     @PostMapping("/imports/{importId}")
@@ -63,9 +64,10 @@ public class CsvTransferController {
     public ApiResponse<CsvCommitResponse> commit(
             @PathVariable final String model,
             @PathVariable final UUID importId,
-            @RequestHeader(USER_HEADER) final UUID userId
+            @AuthenticationPrincipal final AuthenticatedUser authenticatedUser
     ) {
-        return ApiResponse.success(csvTransferService.commit(model, importId, userId));
+        return ApiResponse
+                .success(csvTransferService.commit(model, importId, authenticatedUser.userId()));
     }
 
     @DeleteMapping("/imports/{importId}")
@@ -73,9 +75,9 @@ public class CsvTransferController {
     public ApiResponse<Void> cancel(
             @PathVariable final String model,
             @PathVariable final UUID importId,
-            @RequestHeader(USER_HEADER) final UUID userId
+            @AuthenticationPrincipal final AuthenticatedUser authenticatedUser
     ) {
-        csvTransferService.cancel(model, importId, userId);
+        csvTransferService.cancel(model, importId, authenticatedUser.userId());
         return ApiResponse.success(null);
     }
 

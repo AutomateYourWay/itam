@@ -419,7 +419,7 @@ public class CsvTransferServiceImpl implements CsvTransferService {
 
     private void ensureUserExists(final UUID userId) {
         if (userId == null) {
-            throw new BadRequestException("X-User-Id header is required");
+            throw new BadRequestException("Authenticated user is required");
         }
         if (!userRepository.existsById(userId)) {
             throw new ResourceNotFoundException("User not found: " + userId);

@@ -10,14 +10,20 @@ import com.itam.itam.tenant.TenantService;
 import com.itam.itam.tenant.dto.TenantSignupRequest;
 import com.itam.itam.tenant.dto.TenantSignupResponse;
 import com.itam.itam.user.dto.UserResponse;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
 
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class AuthServiceIntegrationTest {
 
@@ -30,6 +36,9 @@ class AuthServiceIntegrationTest {
     @Autowired
     private JwtService jwtService;
 
+    @LocalServerPort
+    private int port;
+
     @AfterEach
     void clearTenantContext() {
         TenantContext.clear();
@@ -41,7 +50,7 @@ class AuthServiceIntegrationTest {
 
         final SignInResponse response = authService.signIn(
                 new SignInRequest(
-                        signup.tenant().id(),
+                        signup.tenant().subdomain(),
                         "owner-auth@example.test",
                         "correct-horse-battery-staple"
                 )
@@ -66,12 +75,34 @@ class AuthServiceIntegrationTest {
         assertThatThrownBy(
                 () -> authService.signIn(
                         new SignInRequest(
-                                signup.tenant().id(),
+                                signup.tenant().subdomain(),
                                 "owner-auth@example.test",
                                 "wrong-password"
                         )
                 )
         ).isInstanceOf(AuthenticationFailedException.class).hasMessage("Invalid email or password");
+    }
+
+    @Test
+    void signIn_whenStaleBearerHeaderIsPresent_stillAuthenticatesPublicRoute() {
+        final TenantSignupResponse signup = signupTenantAdmin();
+        final String body = """
+                {
+                  "subdomain": "%s",
+                  "email": "owner-auth@example.test",
+                  "password": "correct-horse-battery-staple"
+                }
+                """.formatted(signup.tenant().subdomain());
+        final HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + "/api/v1/auth/sign-in"))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer not-a-valid-token")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+
+        final HttpResponse<String> response = send(request);
+
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.body()).contains("\"accessToken\"");
     }
 
     private TenantSignupResponse signupTenantAdmin() {
@@ -87,5 +118,16 @@ class AuthServiceIntegrationTest {
                         "+491234567"
                 )
         );
+    }
+
+    private HttpResponse<String> send(final HttpRequest request) {
+        try {
+            return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("HTTP request failed", ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("HTTP request was interrupted", ex);
+        }
     }
 }

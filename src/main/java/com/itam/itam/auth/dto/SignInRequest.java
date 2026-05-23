@@ -2,12 +2,12 @@ package com.itam.itam.auth.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import java.util.UUID;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 /** Credentials submitted by the React client to obtain an access token. */
 public record SignInRequest(
-        @NotNull(message = "Tenant id is required") UUID tenantId,
+        @NotBlank(message = "Subdomain is required") @Size(max = 80) @Pattern(regexp = "^[a-z0-9][a-z0-9-]*[a-z0-9]$") String subdomain,
 
         @Email(message = "Email must be valid") @NotBlank(message = "Email is required") String email,
 
