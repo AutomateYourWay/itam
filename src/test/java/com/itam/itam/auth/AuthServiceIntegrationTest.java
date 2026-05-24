@@ -108,6 +108,7 @@ class AuthServiceIntegrationTest {
         assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
         assertThat(response.body()).contains("\"accessToken\"");
         assertThat(setCookie).contains("ITAM_AUTH=");
+        assertThat(setCookie).contains("Max-Age=604800");
         assertThat(setCookie).contains("HttpOnly");
         assertThat(setCookie).contains("Path=/");
         assertThat(setCookie).contains("SameSite=Lax");

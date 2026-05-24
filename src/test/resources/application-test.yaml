@@ -25,4 +25,4 @@ itam:
       domain:
       secure: false
       same-site: Lax
-      max-age: PT15M
+      max-age: P7D
