@@ -14,6 +14,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -86,23 +87,118 @@ class AuthServiceIntegrationTest {
     @Test
     void signIn_whenStaleBearerHeaderIsPresent_stillAuthenticatesPublicRoute() {
         final TenantSignupResponse signup = signupTenantAdmin();
-        final String body = """
-                {
-                  "subdomain": "%s",
-                  "email": "owner-auth@example.test",
-                  "password": "correct-horse-battery-staple"
-                }
-                """.formatted(signup.tenant().subdomain());
-        final HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("http://localhost:" + port + "/api/v1/auth/sign-in"))
+        final HttpRequest request = HttpRequest.newBuilder().uri(apiUri("/v1/auth/sign-in"))
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer not-a-valid-token")
-                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+                .POST(HttpRequest.BodyPublishers.ofString(signInBody(signup))).build();
 
         final HttpResponse<String> response = send(request);
 
         assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
         assertThat(response.body()).contains("\"accessToken\"");
+    }
+
+    @Test
+    void signIn_whenCredentialsAreValid_includesHttpOnlyAuthCookie() {
+        final TenantSignupResponse signup = signupTenantAdmin();
+
+        final HttpResponse<String> response = signInOverHttp(signup);
+        final String setCookie = firstHeader(response, "Set-Cookie");
+
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.body()).contains("\"accessToken\"");
+        assertThat(setCookie).contains("ITAM_AUTH=");
+        assertThat(setCookie).contains("HttpOnly");
+        assertThat(setCookie).contains("Path=/");
+        assertThat(setCookie).contains("SameSite=Lax");
+    }
+
+    @Test
+    void me_whenAuthCookieIsPresent_returnsCurrentUser() {
+        final TenantSignupResponse signup = signupTenantAdmin();
+        final String cookie = cookieHeaderValue(firstHeader(signInOverHttp(signup), "Set-Cookie"));
+        final HttpRequest request = HttpRequest.newBuilder().uri(apiUri("/v1/auth/me"))
+                .header("Cookie", cookie).GET().build();
+
+        final HttpResponse<String> response = send(request);
+
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.body()).contains("\"email\":\"owner-auth@example.test\"");
+        assertThat(response.body()).contains(signup.user().id().toString());
+    }
+
+    @Test
+    void me_whenBearerTokenIsPresent_returnsCurrentUser() {
+        final TenantSignupResponse signup = signupTenantAdmin();
+        final SignInResponse signInResponse = authService.signIn(
+                new SignInRequest(
+                        signup.tenant().subdomain(),
+                        "owner-auth@example.test",
+                        "correct-horse-battery-staple"
+                )
+        );
+        final HttpRequest request = HttpRequest.newBuilder().uri(apiUri("/v1/auth/me"))
+                .header("Authorization", "Bearer " + signInResponse.accessToken()).GET().build();
+
+        final HttpResponse<String> response = send(request);
+
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.body()).contains("\"email\":\"owner-auth@example.test\"");
+        assertThat(response.body()).contains(signup.user().id().toString());
+    }
+
+    @Test
+    void me_whenAuthCookieIsMissingOrInvalid_returnsUnauthorized() {
+        final HttpResponse<String> missingCookieResponse = send(
+                HttpRequest.newBuilder().uri(apiUri("/v1/auth/me")).GET().build()
+        );
+        final HttpResponse<String> invalidCookieResponse = send(
+                HttpRequest.newBuilder().uri(apiUri("/v1/auth/me"))
+                        .header("Cookie", "ITAM_AUTH=not-a-valid-token").GET().build()
+        );
+
+        assertThat(missingCookieResponse.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+        assertThat(invalidCookieResponse.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+    }
+
+    @Test
+    void signOut_clearsAuthCookie() {
+        final TenantSignupResponse signup = signupTenantAdmin();
+        final String cookie = cookieHeaderValue(firstHeader(signInOverHttp(signup), "Set-Cookie"));
+        final HttpRequest request = HttpRequest.newBuilder().uri(apiUri("/v1/auth/sign-out"))
+                .header("Cookie", cookie).POST(HttpRequest.BodyPublishers.noBody()).build();
+
+        final HttpResponse<String> response = send(request);
+        final String setCookie = firstHeader(response, "Set-Cookie");
+
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(setCookie).contains("ITAM_AUTH=");
+        assertThat(setCookie).contains("Max-Age=0");
+        assertThat(setCookie).contains("Path=/");
+        assertThat(setCookie).contains("SameSite=Lax");
+        assertThat(setCookie).contains("HttpOnly");
+    }
+
+    @Test
+    void corsPreflight_allowsConfiguredOriginAndCredentials() {
+        final HttpRequest request = HttpRequest.newBuilder().uri(apiUri("/v1/auth/me"))
+                .header("Origin", "http://localhost:3000")
+                .header("Access-Control-Request-Method", "GET")
+                .header(
+                        "Access-Control-Request-Headers",
+                        "Authorization, Content-Type, X-Tenant-Id"
+                ).method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build();
+
+        final HttpResponse<String> response = send(request);
+
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(firstHeader(response, "Access-Control-Allow-Origin"))
+                .isEqualTo("http://localhost:3000");
+        assertThat(firstHeader(response, "Access-Control-Allow-Credentials")).isEqualTo("true");
+        assertThat(values(response, "Access-Control-Allow-Methods")).contains("GET");
+        assertThat(values(response, "Access-Control-Allow-Headers")).contains("Authorization");
+        assertThat(values(response, "Access-Control-Allow-Headers")).contains("Content-Type");
+        assertThat(values(response, "Access-Control-Allow-Headers")).contains("X-Tenant-Id");
     }
 
     private TenantSignupResponse signupTenantAdmin() {
@@ -118,6 +214,41 @@ class AuthServiceIntegrationTest {
                         "+491234567"
                 )
         );
+    }
+
+    private HttpResponse<String> signInOverHttp(final TenantSignupResponse signup) {
+        final HttpRequest request = HttpRequest.newBuilder().uri(apiUri("/v1/auth/sign-in"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(signInBody(signup))).build();
+        return send(request);
+    }
+
+    private String signInBody(final TenantSignupResponse signup) {
+        return """
+                {
+                  "subdomain": "%s",
+                  "email": "owner-auth@example.test",
+                  "password": "correct-horse-battery-staple"
+                }
+                """.formatted(signup.tenant().subdomain());
+    }
+
+    private URI apiUri(final String path) {
+        return URI.create("http://localhost:" + port + "/api" + path);
+    }
+
+    private String firstHeader(final HttpResponse<String> response, final String headerName) {
+        return response.headers().firstValue(headerName)
+                .orElseThrow(() -> new AssertionError("Missing header: " + headerName));
+    }
+
+    private String cookieHeaderValue(final String setCookie) {
+        return setCookie.substring(0, setCookie.indexOf(';'));
+    }
+
+    private List<String> values(final HttpResponse<String> response, final String headerName) {
+        return response.headers().allValues(headerName).stream()
+                .flatMap(value -> List.of(value.split(",\\s*")).stream()).toList();
     }
 
     private HttpResponse<String> send(final HttpRequest request) {

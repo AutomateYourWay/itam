@@ -33,7 +33,7 @@ public class SecurityConfig {
     private static final List<String> ALLOWED_METHODS = List
             .of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
     private static final List<String> ALLOWED_HEADERS = List
-            .of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE);
+            .of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "X-Tenant-Id");
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final SignInRateLimitFilter signInRateLimitFilter;
@@ -52,32 +52,42 @@ public class SecurityConfig {
     /** Applies stateless JWT authentication and route authorization rules. */
     @Bean
     SecurityFilterChain securityFilterChain(final HttpSecurity http) throws Exception {
-        return http.csrf(AbstractHttpConfigurer::disable).cors(
-                Customizer.withDefaults()
-        ).sessionManagement(
-                session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-        ).exceptionHandling(
-                exceptions -> exceptions.authenticationEntryPoint(
-                        (request, response, authException) -> writeError(
-                                response,
-                                HttpServletResponse.SC_UNAUTHORIZED,
-                                "Authentication required"
-                        )
-                ).accessDeniedHandler(
-                        (request, response, accessDeniedException) -> writeError(
-                                response,
-                                HttpServletResponse.SC_FORBIDDEN,
-                                "Access denied"
-                        )
+        return http.csrf(AbstractHttpConfigurer::disable).cors(Customizer.withDefaults())
+                .sessionManagement(
+                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
-        ).authorizeHttpRequests(
-                auth -> auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/v1/auth/sign-in", "/v1/tenants/signup").permitAll()
-                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
-                        .permitAll().requestMatchers("/v1/tenants/**").hasRole("ADMIN")
-                        .requestMatchers("/v1/users/**").hasAnyRole("ADMIN", "MANAGER").anyRequest()
-                        .authenticated()
-        ).addFilterBefore(signInRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
+                .exceptionHandling(
+                        exceptions -> exceptions
+                                .authenticationEntryPoint(
+                                        (request, response, authException) -> writeError(
+                                                response,
+                                                HttpServletResponse.SC_UNAUTHORIZED,
+                                                "Authentication required"
+                                        )
+                                )
+                                .accessDeniedHandler(
+                                        (request, response, accessDeniedException) -> writeError(
+                                                response,
+                                                HttpServletResponse.SC_FORBIDDEN,
+                                                "Access denied"
+                                        )
+                                )
+                )
+                .authorizeHttpRequests(
+                        auth -> auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                                .requestMatchers(
+                                        "/v1/auth/sign-in",
+                                        "/v1/auth/sign-out",
+                                        "/v1/tenants/signup"
+                                ).permitAll()
+                                .requestMatchers(
+                                        "/swagger-ui.html",
+                                        "/swagger-ui/**",
+                                        "/v3/api-docs/**"
+                                ).permitAll().requestMatchers("/v1/tenants/**").hasRole("ADMIN")
+                                .requestMatchers("/v1/users/**").hasAnyRole("ADMIN", "MANAGER")
+                                .anyRequest().authenticated()
+                ).addFilterBefore(signInRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
@@ -92,7 +102,7 @@ public class SecurityConfig {
         configuration.setAllowedMethods(ALLOWED_METHODS);
         configuration.setAllowedHeaders(ALLOWED_HEADERS);
         configuration.setExposedHeaders(List.of(HttpHeaders.AUTHORIZATION));
-        configuration.setAllowCredentials(false);
+        configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
         final UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

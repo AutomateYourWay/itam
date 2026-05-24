@@ -8,7 +8,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -26,21 +29,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String ROLE_PREFIX = "ROLE_";
     private static final String SIGN_IN_PATH = "/v1/auth/sign-in";
+    private static final String SIGN_OUT_PATH = "/v1/auth/sign-out";
     private static final String TENANT_SIGNUP_PATH = "/v1/tenants/signup";
 
     private final JwtService jwtService;
     private final TenantRepository tenantRepository;
+    private final AuthCookieService authCookieService;
 
     public JwtAuthenticationFilter(
             final JwtService jwtService,
-            final TenantRepository tenantRepository
+            final TenantRepository tenantRepository,
+            final AuthCookieService authCookieService
     ) {
         this.jwtService = jwtService;
         this.tenantRepository = tenantRepository;
+        this.authCookieService = authCookieService;
     }
 
     /**
-     * Validates a bearer token when present and leaves public requests anonymous.
+     * Validates a bearer token or browser auth cookie when present.
      */
     @Override
     protected void doFilterInternal(
@@ -48,15 +55,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             final HttpServletResponse response,
             final FilterChain filterChain
     ) throws ServletException, IOException {
-        final String authorization = request.getHeader(AUTHORIZATION_HEADER);
-        if (authorization == null || !authorization.startsWith(BEARER_PREFIX)) {
+        final Optional<String> token = resolveToken(request);
+        if (token.isEmpty()) {
             filterChain.doFilter(request, response);
             return;
         }
 
         try {
-            final String token = authorization.substring(BEARER_PREFIX.length());
-            final AuthenticatedUser authenticatedUser = jwtService.parseAccessToken(token);
+            final AuthenticatedUser authenticatedUser = jwtService.parseAccessToken(token.get());
             final Tenant tenant = tenantRepository.findById(authenticatedUser.tenantId())
                     .orElseThrow(
                             () -> new AuthenticationFailedException("Token tenant no longer exists")
@@ -65,6 +71,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.getContext()
                     .setAuthentication(toAuthentication(authenticatedUser));
             filterChain.doFilter(request, response);
+        } catch (AuthenticationFailedException ex) {
+            writeUnauthorized(response, ex.getMessage());
         } finally {
             SecurityContextHolder.clearContext();
             TenantContext.clear();
@@ -75,7 +83,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(final HttpServletRequest request) {
         final String servletPath = request.getServletPath();
-        return SIGN_IN_PATH.equals(servletPath) || TENANT_SIGNUP_PATH.equals(servletPath);
+        return SIGN_IN_PATH.equals(servletPath) || SIGN_OUT_PATH.equals(servletPath)
+                || TENANT_SIGNUP_PATH.equals(servletPath);
+    }
+
+    private Optional<String> resolveToken(final HttpServletRequest request) {
+        final String authorization = request.getHeader(AUTHORIZATION_HEADER);
+        if (authorization != null && authorization.startsWith(BEARER_PREFIX)) {
+            return Optional.of(authorization.substring(BEARER_PREFIX.length()));
+        }
+        return authCookieService.readAuthToken(request);
     }
 
     private Authentication toAuthentication(final AuthenticatedUser authenticatedUser) {
@@ -83,5 +100,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 ROLE_PREFIX + authenticatedUser.role().name()
         );
         return new UsernamePasswordAuthenticationToken(authenticatedUser, null, List.of(authority));
+    }
+
+    private void writeUnauthorized(final HttpServletResponse response, final String message)
+            throws IOException {
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getWriter().write("""
+                {"success":false,"message":"%s","data":null,"timestamp":"%s"}\
+                """.formatted(message, Instant.now()));
     }
 }
