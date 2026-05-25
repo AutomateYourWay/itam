@@ -54,6 +54,26 @@ public class Asset extends TenantScopedEntity {
 
     private UUID vendorId;
 
+    private UUID agentDeviceId;
+
+    private String discoveredHostname;
+
+    private String discoveredOsName;
+
+    private String discoveredOsVersion;
+
+    private String discoveredArch;
+
+    private String hardwareModel;
+
+    private String diskEncryptionStatus;
+
+    private String firewallStatus;
+
+    private Instant agentLastSeenAt;
+
+    private Instant agentLastInventoryAt;
+
     protected Asset() {
     }
 
@@ -129,6 +149,46 @@ public class Asset extends TenantScopedEntity {
         return vendorId;
     }
 
+    public UUID getAgentDeviceId() {
+        return agentDeviceId;
+    }
+
+    public String getDiscoveredHostname() {
+        return discoveredHostname;
+    }
+
+    public String getDiscoveredOsName() {
+        return discoveredOsName;
+    }
+
+    public String getDiscoveredOsVersion() {
+        return discoveredOsVersion;
+    }
+
+    public String getDiscoveredArch() {
+        return discoveredArch;
+    }
+
+    public String getHardwareModel() {
+        return hardwareModel;
+    }
+
+    public String getDiskEncryptionStatus() {
+        return diskEncryptionStatus;
+    }
+
+    public String getFirewallStatus() {
+        return firewallStatus;
+    }
+
+    public Instant getAgentLastSeenAt() {
+        return agentLastSeenAt;
+    }
+
+    public Instant getAgentLastInventoryAt() {
+        return agentLastInventoryAt;
+    }
+
     /**
      * Applies editable asset inventory, assignment, finance, and reference fields.
      */
@@ -158,6 +218,48 @@ public class Asset extends TenantScopedEntity {
         this.salvageValue = salvageValue;
         this.purchasedOn = purchasedOn;
         this.vendorId = vendorId;
+    }
+
+    /** Links this asset to a discovered endpoint device. */
+    public void linkAgentDevice(UUID agentDeviceId, Instant enrolledAt) {
+        this.agentDeviceId = agentDeviceId;
+        this.agentLastSeenAt = enrolledAt;
+    }
+
+    /** Applies endpoint discovery summary fields collected by the agent. */
+    public void updateAgentDiscovery(
+            String hostname,
+            String osName,
+            String osVersion,
+            String arch,
+            String model,
+            String manufacturer,
+            String serialNumber,
+            String diskEncryptionStatus,
+            String firewallStatus,
+            Instant lastInventoryAt
+    ) {
+        this.discoveredHostname = hostname;
+        this.discoveredOsName = osName;
+        this.discoveredOsVersion = osVersion;
+        this.discoveredArch = arch;
+        this.hardwareModel = model;
+        this.manufacturer = manufacturer;
+        if (serialNumber != null && !serialNumber.isBlank()
+                && !"redacted".equalsIgnoreCase(serialNumber)) {
+            this.biosSerialNumber = serialNumber;
+        }
+        this.diskEncryptionStatus = diskEncryptionStatus;
+        this.firewallStatus = firewallStatus;
+        this.agentLastInventoryAt = lastInventoryAt;
+        this.agentLastSeenAt = lastInventoryAt;
+    }
+
+    /**
+     * Updates the endpoint liveness timestamp without changing inventory fields.
+     */
+    public void updateAgentLastSeenAt(Instant lastSeenAt) {
+        this.agentLastSeenAt = lastSeenAt;
     }
 
     /**

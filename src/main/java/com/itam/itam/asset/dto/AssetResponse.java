@@ -12,8 +12,11 @@ public record AssetResponse(
         UUID id, UUID tenantId, String name, String seqsNum, UUID locationId, UUID checkedOutToId,
         Instant checkoutFrom, Instant checkoutUntil, AssetStatus status, String ain,
         String description, String manufacturer, String biosSerialNumber, BigDecimal purchasePrice,
-        BigDecimal salvageValue, LocalDate purchasedOn, UUID vendorId, Instant createdAt,
-        Instant updatedAt
+        BigDecimal salvageValue, LocalDate purchasedOn, UUID vendorId, UUID agentDeviceId,
+        String discoveredHostname, String discoveredOsName, String discoveredOsVersion,
+        String discoveredArch, String hardwareModel, String diskEncryptionStatus,
+        String firewallStatus, Instant agentLastSeenAt, Instant agentLastInventoryAt,
+        Instant createdAt, Instant updatedAt
 ) {
 
     /** Maps an asset entity into its API response shape. */
@@ -36,6 +39,16 @@ public record AssetResponse(
                 asset.getSalvageValue(),
                 asset.getPurchasedOn(),
                 asset.getVendorId(),
+                asset.getAgentDeviceId(),
+                asset.getDiscoveredHostname(),
+                asset.getDiscoveredOsName(),
+                asset.getDiscoveredOsVersion(),
+                asset.getDiscoveredArch(),
+                asset.getHardwareModel(),
+                asset.getDiskEncryptionStatus(),
+                asset.getFirewallStatus(),
+                asset.getAgentLastSeenAt(),
+                asset.getAgentLastInventoryAt(),
                 asset.getCreatedAt(),
                 asset.getUpdatedAt()
         );

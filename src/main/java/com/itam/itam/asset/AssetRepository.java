@@ -38,4 +38,7 @@ public interface AssetRepository extends JpaRepository<Asset, UUID> {
     /** Returns lower-cased AIN values already present in the current tenant. */
     @Query("select lower(a.ain) from Asset a where a.ain is not null and lower(a.ain) in :ains")
     List<String> findExistingLowerAins(Collection<String> ains);
+
+    /** Finds the asset linked to a discovered endpoint agent device. */
+    java.util.Optional<Asset> findByAgentDeviceId(UUID agentDeviceId);
 }

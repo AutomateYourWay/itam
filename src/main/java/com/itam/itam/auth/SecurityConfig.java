@@ -1,6 +1,7 @@
 package com.itam.itam.auth;
 
 import jakarta.servlet.http.HttpServletResponse;
+import com.itam.itam.agent.AgentAuthenticationFilter;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -36,15 +37,18 @@ public class SecurityConfig {
             .of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "X-Tenant-Id");
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final AgentAuthenticationFilter agentAuthenticationFilter;
     private final SignInRateLimitFilter signInRateLimitFilter;
     private final AuthProperties authProperties;
 
     public SecurityConfig(
             final JwtAuthenticationFilter jwtAuthenticationFilter,
+            final AgentAuthenticationFilter agentAuthenticationFilter,
             final SignInRateLimitFilter signInRateLimitFilter,
             final AuthProperties authProperties
     ) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.agentAuthenticationFilter = agentAuthenticationFilter;
         this.signInRateLimitFilter = signInRateLimitFilter;
         this.authProperties = authProperties;
     }
@@ -78,16 +82,26 @@ public class SecurityConfig {
                                 .requestMatchers(
                                         "/v1/auth/sign-in",
                                         "/v1/auth/sign-out",
-                                        "/v1/tenants/signup"
+                                        "/v1/tenants/signup",
+                                        "/agents/enroll"
                                 ).permitAll()
                                 .requestMatchers(
                                         "/swagger-ui.html",
                                         "/swagger-ui/**",
                                         "/v3/api-docs/**"
-                                ).permitAll().requestMatchers("/v1/tenants/**").hasRole("ADMIN")
-                                .requestMatchers("/v1/users/**").hasAnyRole("ADMIN", "MANAGER")
-                                .anyRequest().authenticated()
+                                ).permitAll().requestMatchers("/agents/**").hasRole("AGENT")
+                                .requestMatchers("/v1/agent-enrollment-tokens/**").hasRole("ADMIN")
+                                .requestMatchers("/v1/agent-policy/**")
+                                .hasAnyRole("ADMIN", "MANAGER")
+                                .requestMatchers("/v1/agent-devices/**")
+                                .hasAnyRole("ADMIN", "MANAGER").requestMatchers("/v1/tenants/**")
+                                .hasRole("ADMIN").requestMatchers("/v1/users/**")
+                                .hasAnyRole("ADMIN", "MANAGER").anyRequest().authenticated()
                 ).addFilterBefore(signInRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(
+                        agentAuthenticationFilter,
+                        UsernamePasswordAuthenticationFilter.class
+                )
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class

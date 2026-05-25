@@ -1,0 +1,117 @@
+package com.itam.itam.agent;
+
+import com.itam.itam.agent.dto.AdminCreateCommandRequest;
+import com.itam.itam.agent.dto.AgentCommandEnvelope;
+import com.itam.itam.agent.dto.AgentDeviceResponse;
+import com.itam.itam.agent.dto.AgentPolicyDto;
+import com.itam.itam.agent.dto.EnrollmentTokenCreateRequest;
+import com.itam.itam.agent.dto.EnrollmentTokenResponse;
+import com.itam.itam.agent.dto.InventorySnapshotResponse;
+import com.itam.itam.agent.dto.SoftwareInstallationResponse;
+import com.itam.itam.auth.AuthenticatedUser;
+import com.itam.itam.common.response.ApiResponse;
+import jakarta.validation.Valid;
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * JWT-protected admin APIs for agent enrollment, devices, policy, and commands.
+ */
+@RestController
+@RequestMapping("/v1")
+public class AgentAdminController {
+
+    private final AgentService agentService;
+
+    public AgentAdminController(AgentService agentService) {
+        this.agentService = agentService;
+    }
+
+    @PostMapping("/agent-enrollment-tokens")
+    public ResponseEntity<ApiResponse<EnrollmentTokenResponse>> createEnrollmentToken(
+            @Valid @RequestBody EnrollmentTokenCreateRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        EnrollmentTokenResponse response = agentService.createEnrollmentToken(request, user);
+        return ResponseEntity
+                .created(URI.create("/api/v1/agent-enrollment-tokens/" + response.id()))
+                .body(ApiResponse.success(response));
+    }
+
+    @GetMapping("/agent-enrollment-tokens")
+    public ApiResponse<List<EnrollmentTokenResponse>> listEnrollmentTokens() {
+        return ApiResponse.success(agentService.listEnrollmentTokens());
+    }
+
+    @GetMapping("/agent-devices")
+    public ApiResponse<List<AgentDeviceResponse>> listDevices() {
+        return ApiResponse.success(agentService.listDevices());
+    }
+
+    @GetMapping("/agent-devices/{deviceId}")
+    public ApiResponse<AgentDeviceResponse> getDevice(@PathVariable UUID deviceId) {
+        return ApiResponse.success(agentService.getDevice(deviceId));
+    }
+
+    @GetMapping("/agent-devices/{deviceId}/inventory/latest")
+    public ApiResponse<InventorySnapshotResponse> latestInventory(@PathVariable UUID deviceId) {
+        return ApiResponse.success(agentService.latestInventory(deviceId));
+    }
+
+    @GetMapping("/agent-devices/{deviceId}/software")
+    public ApiResponse<List<SoftwareInstallationResponse>> software(@PathVariable UUID deviceId) {
+        return ApiResponse.success(agentService.listSoftware(deviceId));
+    }
+
+    @GetMapping("/agent-policy")
+    public ApiResponse<AgentPolicyDto> getTenantPolicy() {
+        return ApiResponse.success(agentService.getTenantPolicy());
+    }
+
+    @PutMapping("/agent-policy")
+    public ApiResponse<AgentPolicyDto> updateTenantPolicy(
+            @Valid @RequestBody AgentPolicyDto request
+    ) {
+        return ApiResponse.success(agentService.updateTenantPolicy(request));
+    }
+
+    @GetMapping("/agent-devices/{deviceId}/policy")
+    public ApiResponse<AgentPolicyDto> getDevicePolicy(@PathVariable UUID deviceId) {
+        return ApiResponse.success(agentService.getDevicePolicy(deviceId));
+    }
+
+    @PutMapping("/agent-devices/{deviceId}/policy")
+    public ApiResponse<AgentPolicyDto> updateDevicePolicy(
+            @PathVariable UUID deviceId,
+            @Valid @RequestBody AgentPolicyDto request
+    ) {
+        return ApiResponse.success(agentService.updateDevicePolicy(deviceId, request));
+    }
+
+    @PostMapping("/agent-devices/{deviceId}/commands")
+    public ResponseEntity<ApiResponse<AgentCommandEnvelope>> createCommand(
+            @PathVariable UUID deviceId,
+            @Valid @RequestBody AdminCreateCommandRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        AgentCommandEnvelope response = agentService.createCommand(deviceId, request, user);
+        return ResponseEntity.created(
+                URI.create("/api/v1/agent-devices/" + deviceId + "/commands/" + response.id())
+        ).body(ApiResponse.success(response));
+    }
+
+    @GetMapping("/agent-devices/{deviceId}/commands")
+    public ApiResponse<List<AgentCommandEnvelope>> listCommands(@PathVariable UUID deviceId) {
+        return ApiResponse.success(agentService.listCommands(deviceId));
+    }
+}
