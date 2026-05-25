@@ -13,7 +13,7 @@ AND IF EVERYTHING IS GREEN, ONLY THEN MERGE YOUR PR. ALSO, AFTER MERGING, VERIFY
 | Task | Command |
 |---|---|
 | Build | `mvn clean compile` |
-| Run | `mvn spring-boot:run` |
+| Run | `ITAM_JWT_SECRET="$(openssl rand -base64 32)" mvn spring-boot:run` |
 | Package | `mvn clean package -DskipTests` |
 | Run JAR | `java -jar target/itam-0.0.1-SNAPSHOT.jar` |
 | Test | `mvn test` |
@@ -192,10 +192,10 @@ Expected output:
 ### Option A — Maven Spring Boot Plugin (matches your log)
 
 ```bash
-mvn spring-boot:run
+ITAM_JWT_SECRET="$(openssl rand -base64 32)" mvn spring-boot:run
 
 # Or with wrapper
-./mvnw spring-boot:run
+ITAM_JWT_SECRET="$(openssl rand -base64 32)" ./mvnw spring-boot:run
 ```
 
 ### Option B — Build JAR and Run

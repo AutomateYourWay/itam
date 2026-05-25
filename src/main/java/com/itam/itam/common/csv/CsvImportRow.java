@@ -4,7 +4,6 @@ import com.itam.itam.common.domain.TenantScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import java.util.UUID;
 import org.hibernate.annotations.Filter;
@@ -23,8 +22,7 @@ public class CsvImportRow extends TenantScopedEntity {
     @Column(nullable = false)
     private long rowNumber;
 
-    @Lob
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String valuesJson;
 
     protected CsvImportRow() {

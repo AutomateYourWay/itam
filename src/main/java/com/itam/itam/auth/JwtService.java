@@ -80,10 +80,24 @@ public class JwtService {
     }
 
     private SecretKey createSecretKey(final String configuredSecret) {
+        final byte[] keyBytes = decodeSecret(configuredSecret.trim());
         try {
-            return Keys.hmacShaKeyFor(Base64.getDecoder().decode(configuredSecret));
-        } catch (IllegalArgumentException | WeakKeyException ex) {
-            return Keys.hmacShaKeyFor(configuredSecret.getBytes(StandardCharsets.UTF_8));
+            return Keys.hmacShaKeyFor(keyBytes);
+        } catch (WeakKeyException ex) {
+            throw new IllegalStateException(
+                    "ITAM_JWT_SECRET resolved to " + (keyBytes.length * Byte.SIZE)
+                            + " bits, but HS256 requires at least 256 bits. Generate a valid secret with: "
+                            + "openssl rand -base64 32",
+                    ex
+            );
+        }
+    }
+
+    private byte[] decodeSecret(final String configuredSecret) {
+        try {
+            return Base64.getDecoder().decode(configuredSecret);
+        } catch (IllegalArgumentException ex) {
+            return configuredSecret.getBytes(StandardCharsets.UTF_8);
         }
     }
 

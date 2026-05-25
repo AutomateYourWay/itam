@@ -40,3 +40,10 @@ itam:
       access-token-ttl: ${ITAM_JWT_ACCESS_TOKEN_TTL:PT15M}
     cors:
       allowed-origins: ${ITAM_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+    cookie:
+      name: ${ITAM_AUTH_COOKIE_NAME:ITAM_AUTH}
+      path: ${ITAM_AUTH_COOKIE_PATH:/}
+      domain: ${ITAM_AUTH_COOKIE_DOMAIN:}
+      secure: ${ITAM_AUTH_COOKIE_SECURE:false}
+      same-site: ${ITAM_AUTH_COOKIE_SAME_SITE:Lax}
+      max-age: ${ITAM_AUTH_COOKIE_MAX_AGE:P7D}
