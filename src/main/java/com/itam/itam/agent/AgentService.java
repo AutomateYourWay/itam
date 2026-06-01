@@ -1,0 +1,629 @@
+package com.itam.itam.agent;
+
+import com.itam.itam.agent.dto.AdminCreateCommandRequest;
+import com.itam.itam.agent.dto.AgentCommandEnvelope;
+import com.itam.itam.agent.dto.AgentCommandResultDto;
+import com.itam.itam.agent.dto.AgentCommandsResponse;
+import com.itam.itam.agent.dto.AgentDeviceResponse;
+import com.itam.itam.agent.dto.AgentEnrollRequest;
+import com.itam.itam.agent.dto.AgentEnrollResponse;
+import com.itam.itam.agent.dto.AgentHeartbeatRequest;
+import com.itam.itam.agent.dto.AgentInventoryRequest;
+import com.itam.itam.agent.dto.AgentPolicyDto;
+import com.itam.itam.agent.dto.CommandPayloadDto;
+import com.itam.itam.agent.dto.EnrollmentTokenCreateRequest;
+import com.itam.itam.agent.dto.EnrollmentTokenResponse;
+import com.itam.itam.agent.dto.InventorySnapshotResponse;
+import com.itam.itam.agent.dto.SoftwareInstallationResponse;
+import com.itam.itam.asset.Asset;
+import com.itam.itam.asset.AssetRepository;
+import com.itam.itam.asset.AssetStatus;
+import com.itam.itam.auth.AuthenticatedUser;
+import com.itam.itam.common.error.BadRequestException;
+import com.itam.itam.common.error.ConflictException;
+import com.itam.itam.common.error.ResourceNotFoundException;
+import com.itam.itam.common.tenant.TenantContext;
+import com.itam.itam.tenant.Tenant;
+import com.itam.itam.tenant.TenantRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Application service for endpoint-agent enrollment, inventory, policy, and
+ * commands.
+ */
+@Service
+@Transactional(readOnly = true)
+public class AgentService {
+
+    private final AgentEnrollmentTokenRepository enrollmentTokenRepository;
+    private final AgentDeviceRepository deviceRepository;
+    private final AgentTokenRepository agentTokenRepository;
+    private final AgentHeartbeatRepository heartbeatRepository;
+    private final InventorySnapshotRepository snapshotRepository;
+    private final AgentHardwareDiskRepository diskRepository;
+    private final AgentNetworkInterfaceRepository networkRepository;
+    private final SoftwareInstallationRepository softwareRepository;
+    private final AgentLocalUserRepository localUserRepository;
+    private final AgentServiceRecordRepository serviceRecordRepository;
+    private final AgentSecurityPostureRepository securityPostureRepository;
+    private final AgentPolicyRepository policyRepository;
+    private final AgentCommandRepository commandRepository;
+    private final AgentCommandResultRepository commandResultRepository;
+    private final AgentAuditEventRepository auditEventRepository;
+    private final AssetRepository assetRepository;
+    private final TenantRepository tenantRepository;
+    private final AgentTokenService tokenService;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    public AgentService(
+            AgentEnrollmentTokenRepository enrollmentTokenRepository,
+            AgentDeviceRepository deviceRepository,
+            AgentTokenRepository agentTokenRepository,
+            AgentHeartbeatRepository heartbeatRepository,
+            InventorySnapshotRepository snapshotRepository,
+            AgentHardwareDiskRepository diskRepository,
+            AgentNetworkInterfaceRepository networkRepository,
+            SoftwareInstallationRepository softwareRepository,
+            AgentLocalUserRepository localUserRepository,
+            AgentServiceRecordRepository serviceRecordRepository,
+            AgentSecurityPostureRepository securityPostureRepository,
+            AgentPolicyRepository policyRepository,
+            AgentCommandRepository commandRepository,
+            AgentCommandResultRepository commandResultRepository,
+            AgentAuditEventRepository auditEventRepository,
+            AssetRepository assetRepository,
+            TenantRepository tenantRepository,
+            AgentTokenService tokenService,
+            ObjectMapper objectMapper,
+            Clock clock
+    ) {
+        this.enrollmentTokenRepository = enrollmentTokenRepository;
+        this.deviceRepository = deviceRepository;
+        this.agentTokenRepository = agentTokenRepository;
+        this.heartbeatRepository = heartbeatRepository;
+        this.snapshotRepository = snapshotRepository;
+        this.diskRepository = diskRepository;
+        this.networkRepository = networkRepository;
+        this.softwareRepository = softwareRepository;
+        this.localUserRepository = localUserRepository;
+        this.serviceRecordRepository = serviceRecordRepository;
+        this.securityPostureRepository = securityPostureRepository;
+        this.policyRepository = policyRepository;
+        this.commandRepository = commandRepository;
+        this.commandResultRepository = commandResultRepository;
+        this.auditEventRepository = auditEventRepository;
+        this.assetRepository = assetRepository;
+        this.tenantRepository = tenantRepository;
+        this.tokenService = tokenService;
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public EnrollmentTokenResponse createEnrollmentToken(
+            EnrollmentTokenCreateRequest request,
+            AuthenticatedUser user
+    ) {
+        UUID tenantId = TenantContext.requireTenantId();
+        Instant now = Instant.now(clock);
+        Instant expiresAt = request.expiresAt() == null
+                ? now.plus(24, ChronoUnit.HOURS)
+                : request.expiresAt();
+        if (!expiresAt.isAfter(now)) {
+            throw new BadRequestException("expires_at must be in the future");
+        }
+        String rawToken = tokenService.generateToken();
+        AgentEnrollmentToken token = new AgentEnrollmentToken(
+                tenantId,
+                tokenService.hash(rawToken),
+                expiresAt,
+                request.maxUses() == null ? 1 : request.maxUses(),
+                request.labels(),
+                user.userId()
+        );
+        enrollmentTokenRepository.save(token);
+        audit(tenantId, null, user.userId(), "enrollment_token.created", "{}");
+        return EnrollmentTokenResponse.from(token, rawToken);
+    }
+
+    public List<EnrollmentTokenResponse> listEnrollmentTokens() {
+        UUID tenantId = TenantContext.requireTenantId();
+        return enrollmentTokenRepository.findAllByTenantIdOrderByCreatedAtDesc(tenantId).stream()
+                .map(token -> EnrollmentTokenResponse.from(token, null)).toList();
+    }
+
+    @Transactional
+    public AgentEnrollResponse enroll(AgentEnrollRequest request) {
+        Instant now = Instant.now(clock);
+        Tenant tenant = tenantRepository.findById(request.tenantId()).orElseThrow(
+                () -> new ResourceNotFoundException("Tenant not found: " + request.tenantId())
+        );
+        AgentEnrollmentToken enrollmentToken = enrollmentTokenRepository
+                .findByTokenHash(tokenService.hash(request.enrollmentToken())).orElseThrow(
+                        () -> new com.itam.itam.auth.AuthenticationFailedException(
+                                "Enrollment token is expired or invalid"
+                        )
+                );
+        if (!enrollmentToken.canUse(request.tenantId(), now)) {
+            throw new com.itam.itam.auth.AuthenticationFailedException(
+                    "Enrollment token is expired or invalid"
+            );
+        }
+
+        AgentDevice device = deviceRepository
+                .save(new AgentDevice(request.tenantId(), request.agentVersion(), now));
+        String rawAgentToken = tokenService.generateToken();
+        agentTokenRepository.save(
+                new AgentToken(request.tenantId(), device.getId(), tokenService.hash(rawAgentToken))
+        );
+        enrollmentToken.markUsed();
+
+        try {
+            TenantContext.setTenant(tenant);
+            Asset asset = new Asset("Endpoint " + device.getId(), AssetStatus.AVAILABLE);
+            asset.linkAgentDevice(device.getId(), now);
+            Asset savedAsset = assetRepository.save(asset);
+            device.attachAsset(savedAsset.getId());
+        } finally {
+            TenantContext.clear();
+        }
+
+        audit(request.tenantId(), device.getId(), null, "agent.enrolled", "{}");
+        return new AgentEnrollResponse(
+                device.getId(),
+                rawAgentToken,
+                effectivePolicy(request.tenantId(), device.getId())
+        );
+    }
+
+    @Transactional
+    public void heartbeat(UUID deviceId, AgentHeartbeatRequest request, AgentPrincipal principal) {
+        AgentDevice device = requireAgentDevice(principal.tenantId(), deviceId);
+        ensureBodyDeviceMatches(deviceId, request.deviceId());
+        Instant collectedAt = request.collectedAt() == null
+                ? Instant.now(clock)
+                : request.collectedAt();
+        device.recordHeartbeat(
+                request.agentVersion(),
+                request.status(),
+                request.privacyMode(),
+                request.queuedEvents(),
+                collectedAt
+        );
+        heartbeatRepository.save(
+                new AgentHeartbeat(
+                        principal.tenantId(),
+                        deviceId,
+                        request.agentVersion(),
+                        request.status(),
+                        request.privacyMode(),
+                        request.queuedEvents(),
+                        collectedAt
+                )
+        );
+        assetRepository.findByAgentDeviceId(deviceId)
+                .ifPresent(asset -> asset.updateAgentLastSeenAt(collectedAt));
+    }
+
+    @Transactional
+    public void inventory(UUID deviceId, AgentInventoryRequest request, AgentPrincipal principal) {
+        AgentDevice device = requireAgentDevice(principal.tenantId(), deviceId);
+        if (request.device() != null) {
+            ensureBodyDeviceMatches(deviceId, request.device().deviceId());
+        }
+        Instant collectedAt = request.collectedAt() == null
+                ? Instant.now(clock)
+                : request.collectedAt();
+        String rawJson = writeJson(request);
+        InventorySnapshot snapshot = snapshotRepository.saveAndFlush(
+                new InventorySnapshot(
+                        principal.tenantId(),
+                        deviceId,
+                        request.agent() == null ? null : request.agent().name(),
+                        request.agent() == null ? null : request.agent().version(),
+                        null,
+                        rawJson,
+                        collectedAt
+                )
+        );
+        clearLatestNormalized(principal.tenantId(), deviceId);
+        saveNormalizedInventory(principal.tenantId(), deviceId, snapshot.getId(), request);
+
+        AgentInventoryRequest.InventoryDevice inventoryDevice = request.device();
+        AgentInventoryRequest.InventoryHardware hardware = request.hardware();
+        AgentInventoryRequest.InventorySecurity security = request.security();
+        String diskEncryptionStatus = postureStatus(
+                security == null ? null : security.diskEncryption()
+        );
+        String firewallStatus = postureStatus(security == null ? null : security.firewall());
+        device.applyInventory(
+                request.agent() == null ? null : request.agent().version(),
+                inventoryDevice == null ? null : inventoryDevice.hostname(),
+                inventoryDevice == null || inventoryDevice.os() == null
+                        ? null
+                        : inventoryDevice.os().name(),
+                inventoryDevice == null || inventoryDevice.os() == null
+                        ? null
+                        : inventoryDevice.os().version(),
+                inventoryDevice == null ? null : inventoryDevice.arch(),
+                hardware == null ? null : hardware.model(),
+                hardware == null ? null : hardware.manufacturer(),
+                hardware == null ? null : hardware.serialNumber(),
+                diskEncryptionStatus,
+                firewallStatus,
+                collectedAt
+        );
+        assetRepository.findByAgentDeviceId(deviceId).ifPresent(
+                asset -> asset.updateAgentDiscovery(
+                        device.getHostname(),
+                        device.getOsName(),
+                        device.getOsVersion(),
+                        device.getArch(),
+                        device.getModel(),
+                        device.getManufacturer(),
+                        hardware == null ? null : hardware.serialNumber(),
+                        diskEncryptionStatus,
+                        firewallStatus,
+                        collectedAt
+                )
+        );
+    }
+
+    public AgentPolicyDto getAgentPolicy(UUID deviceId, AgentPrincipal principal) {
+        requireAgentDevice(principal.tenantId(), deviceId);
+        return effectivePolicy(principal.tenantId(), deviceId);
+    }
+
+    public AgentPolicyDto getTenantPolicy() {
+        UUID tenantId = TenantContext.requireTenantId();
+        return policyRepository.findByTenantIdAndDeviceIdIsNull(tenantId).map(AgentPolicyDto::from)
+                .orElseGet(() -> AgentPolicyDefaults.INSTANCE.toDto());
+    }
+
+    @Transactional
+    public AgentPolicyDto updateTenantPolicy(AgentPolicyDto request) {
+        UUID tenantId = TenantContext.requireTenantId();
+        AgentPolicy policy = policyRepository.findByTenantIdAndDeviceIdIsNull(tenantId)
+                .orElseGet(() -> new AgentPolicy(tenantId, null, AgentPolicyDefaults.INSTANCE));
+        policy.update(request);
+        return AgentPolicyDto.from(policyRepository.save(policy));
+    }
+
+    public AgentPolicyDto getDevicePolicy(UUID deviceId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        requireAdminDevice(tenantId, deviceId);
+        return effectivePolicy(tenantId, deviceId);
+    }
+
+    @Transactional
+    public AgentPolicyDto updateDevicePolicy(UUID deviceId, AgentPolicyDto request) {
+        UUID tenantId = TenantContext.requireTenantId();
+        requireAdminDevice(tenantId, deviceId);
+        AgentPolicy policy = policyRepository.findByTenantIdAndDeviceId(tenantId, deviceId)
+                .orElseGet(() -> new AgentPolicy(tenantId, deviceId, AgentPolicyDefaults.INSTANCE));
+        policy.update(request);
+        return AgentPolicyDto.from(policyRepository.save(policy));
+    }
+
+    @Transactional
+    public AgentCommandsResponse pollCommands(
+            UUID deviceId,
+            UUID cursor,
+            AgentPrincipal principal
+    ) {
+        requireAgentDevice(principal.tenantId(), deviceId);
+        List<AgentCommand> commands = commandRepository
+                .findAllByTenantIdAndDeviceIdAndStatusInOrderByCreatedAtAsc(
+                        principal.tenantId(),
+                        deviceId,
+                        List.of(AgentCommandStatus.PENDING, AgentCommandStatus.DELIVERED)
+                ).stream()
+                .filter(
+                        command -> cursor == null || command.getCreatedAt().isAfter(
+                                requireCommand(principal.tenantId(), deviceId, cursor)
+                                        .getCreatedAt()
+                        )
+                ).toList();
+        Instant now = Instant.now(clock);
+        commands.forEach(command -> command.markDelivered(now));
+        return new AgentCommandsResponse(
+                commands.stream()
+                        .map(
+                                command -> AgentCommandEnvelope
+                                        .from(command, readCommandPayload(command), null)
+                        ).toList()
+        );
+    }
+
+    @Transactional
+    public void uploadCommandResult(
+            UUID deviceId,
+            UUID commandId,
+            AgentCommandResultDto request,
+            AgentPrincipal principal
+    ) {
+        AgentCommand command = requireCommand(principal.tenantId(), deviceId, commandId);
+        AgentPolicyDto policy = effectivePolicy(principal.tenantId(), deviceId);
+        AgentCommandResult result = new AgentCommandResult(
+                principal.tenantId(),
+                commandId,
+                deviceId,
+                request.success(),
+                request.exitCode(),
+                truncate(request.stdout(), policy.maxCommandOutputBytes()),
+                truncate(request.stderr(), policy.maxCommandOutputBytes()),
+                request.message()
+        );
+        commandResultRepository.save(result);
+        command.markFinished(request.success(), Instant.now(clock));
+    }
+
+    @Transactional
+    public AgentCommandEnvelope createCommand(
+            UUID deviceId,
+            AdminCreateCommandRequest request,
+            AuthenticatedUser user
+    ) {
+        UUID tenantId = TenantContext.requireTenantId();
+        requireAdminDevice(tenantId, deviceId);
+        validateCommandPayload(request.command(), effectivePolicy(tenantId, deviceId));
+        AgentCommand command = commandRepository.save(
+                new AgentCommand(
+                        tenantId,
+                        deviceId,
+                        AgentCommandType.fromWireName(request.command().type()),
+                        writeJson(request.command()),
+                        user.userId()
+                )
+        );
+        audit(tenantId, deviceId, user.userId(), "command.created", command.getPayloadJson());
+        return AgentCommandEnvelope.from(command, request.command(), null);
+    }
+
+    public List<AgentCommandEnvelope> listCommands(UUID deviceId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        requireAdminDevice(tenantId, deviceId);
+        return commandRepository.findAllByTenantIdAndDeviceIdOrderByCreatedAtAsc(tenantId, deviceId)
+                .stream()
+                .map(
+                        command -> AgentCommandEnvelope.from(
+                                command,
+                                readCommandPayload(command),
+                                commandResultRepository
+                                        .findByTenantIdAndCommandId(tenantId, command.getId())
+                                        .map(AgentCommandResultDto::from).orElse(null)
+                        )
+                ).toList();
+    }
+
+    public List<AgentDeviceResponse> listDevices() {
+        UUID tenantId = TenantContext.requireTenantId();
+        return deviceRepository.findAllByTenantIdOrderByLastSeenAtDesc(tenantId).stream()
+                .map(AgentDeviceResponse::from).toList();
+    }
+
+    public AgentDeviceResponse getDevice(UUID deviceId) {
+        return AgentDeviceResponse
+                .from(requireAdminDevice(TenantContext.requireTenantId(), deviceId));
+    }
+
+    public InventorySnapshotResponse latestInventory(UUID deviceId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        requireAdminDevice(tenantId, deviceId);
+        return snapshotRepository
+                .findFirstByTenantIdAndDeviceIdOrderByCollectedAtDesc(tenantId, deviceId)
+                .map(InventorySnapshotResponse::from).orElseThrow(
+                        () -> new ResourceNotFoundException(
+                                "Inventory snapshot not found for device: " + deviceId
+                        )
+                );
+    }
+
+    public List<SoftwareInstallationResponse> listSoftware(UUID deviceId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        requireAdminDevice(tenantId, deviceId);
+        return softwareRepository.findAllByTenantIdAndDeviceIdOrderByNameAsc(tenantId, deviceId)
+                .stream().map(SoftwareInstallationResponse::from).toList();
+    }
+
+    private AgentPolicyDto effectivePolicy(UUID tenantId, UUID deviceId) {
+        return policyRepository.findByTenantIdAndDeviceId(tenantId, deviceId)
+                .or(() -> policyRepository.findByTenantIdAndDeviceIdIsNull(tenantId))
+                .map(AgentPolicyDto::from).orElseGet(() -> AgentPolicyDefaults.INSTANCE.toDto());
+    }
+
+    private AgentDevice requireAgentDevice(UUID tenantId, UUID deviceId) {
+        return deviceRepository.findByTenantIdAndId(tenantId, deviceId).orElseThrow(
+                () -> new ResourceNotFoundException("Agent device not found: " + deviceId)
+        );
+    }
+
+    private AgentDevice requireAdminDevice(UUID tenantId, UUID deviceId) {
+        return requireAgentDevice(tenantId, deviceId);
+    }
+
+    private AgentCommand requireCommand(UUID tenantId, UUID deviceId, UUID commandId) {
+        return commandRepository.findByTenantIdAndDeviceIdAndId(tenantId, deviceId, commandId)
+                .orElseThrow(
+                        () -> new ResourceNotFoundException("Agent command not found: " + commandId)
+                );
+    }
+
+    private void ensureBodyDeviceMatches(UUID pathDeviceId, UUID bodyDeviceId) {
+        if (bodyDeviceId != null && !pathDeviceId.equals(bodyDeviceId)) {
+            throw new ConflictException("Request device_id does not match path device id");
+        }
+    }
+
+    private void validateCommandPayload(CommandPayloadDto command, AgentPolicyDto policy) {
+        AgentCommandType type = AgentCommandType.fromWireName(command.type());
+        if (type == AgentCommandType.SHOW_MESSAGE
+                && (blank(command.title()) || blank(command.body()))) {
+            throw new BadRequestException("show_message requires title and body");
+        }
+        if (type == AgentCommandType.RUN_SCRIPT) {
+            if (!policy.allowScripts()) {
+                throw new ConflictException("run_script is disabled by effective agent policy");
+            }
+            if (blank(command.shell()) || blank(command.script())) {
+                throw new BadRequestException("run_script requires shell and script");
+            }
+        }
+    }
+
+    private void saveNormalizedInventory(
+            UUID tenantId,
+            UUID deviceId,
+            UUID snapshotId,
+            AgentInventoryRequest request
+    ) {
+        if (request.hardware() != null) {
+            safe(request.hardware().disks()).forEach(
+                    disk -> diskRepository.save(
+                            new AgentHardwareDisk(
+                                    tenantId,
+                                    deviceId,
+                                    snapshotId,
+                                    disk.name(),
+                                    disk.sizeBytes()
+                            )
+                    )
+            );
+        }
+        safe(request.network()).forEach(
+                network -> networkRepository.save(
+                        new AgentNetworkInterface(
+                                tenantId,
+                                deviceId,
+                                snapshotId,
+                                network.name(),
+                                network.macAddress(),
+                                writeJson(safe(network.ipAddresses()))
+                        )
+                )
+        );
+        safe(request.software()).stream().filter(software -> !blank(software.name())).forEach(
+                software -> softwareRepository.save(
+                        new SoftwareInstallation(
+                                tenantId,
+                                deviceId,
+                                snapshotId,
+                                software.name(),
+                                software.version(),
+                                software.source()
+                        )
+                )
+        );
+        safe(request.users()).forEach(
+                user -> localUserRepository.save(
+                        new AgentLocalUser(
+                                tenantId,
+                                deviceId,
+                                snapshotId,
+                                user.username(),
+                                user.isAdmin()
+                        )
+                )
+        );
+        safe(request.services()).forEach(
+                service -> serviceRecordRepository.save(
+                        new AgentServiceRecord(
+                                tenantId,
+                                deviceId,
+                                snapshotId,
+                                service.name(),
+                                service.status()
+                        )
+                )
+        );
+        AgentInventoryRequest.InventorySecurity security = request.security();
+        if (security != null) {
+            securityPostureRepository.save(
+                    new AgentSecurityPosture(
+                            tenantId,
+                            deviceId,
+                            snapshotId,
+                            postureStatus(security.diskEncryption()),
+                            postureDetail(security.diskEncryption()),
+                            postureStatus(security.firewall()),
+                            postureDetail(security.firewall()),
+                            postureStatus(security.screenLock()),
+                            postureDetail(security.screenLock()),
+                            postureStatus(security.osUpdates()),
+                            postureDetail(security.osUpdates()),
+                            security.adminUserCount(),
+                            writeJson(safe(security.riskHints()))
+                    )
+            );
+        }
+    }
+
+    private void clearLatestNormalized(UUID tenantId, UUID deviceId) {
+        diskRepository.deleteByTenantIdAndDeviceId(tenantId, deviceId);
+        networkRepository.deleteByTenantIdAndDeviceId(tenantId, deviceId);
+        softwareRepository.deleteByTenantIdAndDeviceId(tenantId, deviceId);
+        localUserRepository.deleteByTenantIdAndDeviceId(tenantId, deviceId);
+        serviceRecordRepository.deleteByTenantIdAndDeviceId(tenantId, deviceId);
+        securityPostureRepository.deleteByTenantIdAndDeviceId(tenantId, deviceId);
+    }
+
+    private CommandPayloadDto readCommandPayload(AgentCommand command) {
+        try {
+            return objectMapper.readValue(command.getPayloadJson(), CommandPayloadDto.class);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Stored command payload is invalid", ex);
+        }
+    }
+
+    private String writeJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Unable to write JSON", ex);
+        }
+    }
+
+    private void audit(
+            UUID tenantId,
+            UUID deviceId,
+            UUID actorUserId,
+            String eventType,
+            String detailJson
+    ) {
+        auditEventRepository
+                .save(new AgentAuditEvent(tenantId, deviceId, actorUserId, eventType, detailJson));
+    }
+
+    private String postureStatus(AgentInventoryRequest.PostureSignal signal) {
+        return signal == null ? null : signal.status();
+    }
+
+    private String postureDetail(AgentInventoryRequest.PostureSignal signal) {
+        return signal == null ? null : signal.detail();
+    }
+
+    private String truncate(String value, int maxBytes) {
+        if (value == null || value.length() <= maxBytes) {
+            return value;
+        }
+        return value.substring(0, maxBytes);
+    }
+
+    private boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private <T> Collection<T> safe(Collection<T> value) {
+        return value == null ? List.of() : value;
+    }
+}

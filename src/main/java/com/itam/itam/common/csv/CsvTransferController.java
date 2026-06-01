@@ -34,6 +34,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 @Tag(name = "CSV Import/Export", description = "Generic CSV workflows for registered models.")
 public class CsvTransferController {
 
+    private static final String UUID_PATH_PATTERN = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+
     private final CsvTransferService csvTransferService;
 
     public CsvTransferController(final CsvTransferService csvTransferService) {
@@ -59,7 +61,7 @@ public class CsvTransferController {
         );
     }
 
-    @PostMapping("/imports/{importId}")
+    @PostMapping("/imports/{importId:" + UUID_PATH_PATTERN + "}")
     @Operation(summary = "Commit a CSV import")
     public ApiResponse<CsvCommitResponse> commit(
             @PathVariable final String model,
@@ -70,7 +72,7 @@ public class CsvTransferController {
                 .success(csvTransferService.commit(model, importId, authenticatedUser.userId()));
     }
 
-    @DeleteMapping("/imports/{importId}")
+    @DeleteMapping("/imports/{importId:" + UUID_PATH_PATTERN + "}")
     @Operation(summary = "Cancel a CSV import")
     public ApiResponse<Void> cancel(
             @PathVariable final String model,

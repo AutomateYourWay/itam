@@ -594,6 +594,253 @@ Authorization: Bearer <access token>
 
 The response is a streamed CSV attachment containing only the selected columns.
 
+## Endpoint Agent Integration
+
+The endpoint agent uses plain JSON responses under `/agents/**`. Admin/operator routes use the standard `/v1/**` API envelope and require a JWT access token.
+
+MDM scope in this backend is agent-driven control: policy fetch, command polling, command result upload, script guardrails, diagnostics request, restart service, user message, and inventory collection. Native Apple MDM/DDM and Windows OMA-DM server protocols are not implemented here.
+
+### Agent Admin Setup
+
+Create a tenant/admin with `POST /v1/tenants/signup`, then sign in with `POST /v1/auth/sign-in` and keep `data.accessToken`.
+
+Create an enrollment token. The raw token is returned only in this create response:
+
+```http
+POST /v1/agent-enrollment-tokens
+Authorization: Bearer <admin access token>
+Content-Type: application/json
+```
+
+```json
+{
+  "expires_at": "2026-05-26T16:32:00Z",
+  "max_uses": 1,
+  "labels": "mac-lab"
+}
+```
+
+List enrollment token metadata. This never returns the raw token:
+
+```http
+GET /v1/agent-enrollment-tokens
+Authorization: Bearer <admin access token>
+```
+
+### Agent Enrollment
+
+Enroll the installed Rust agent:
+
+```bash
+/usr/local/device-agent/device-agent enroll \
+  --tenant-id <tenant_id> \
+  --enrollment-token <raw_enrollment_token> \
+  --endpoint http://localhost:8080/api
+```
+
+Equivalent HTTP request:
+
+```http
+POST /agents/enroll
+Content-Type: application/json
+```
+
+```json
+{
+  "tenant_id": "00000000-0000-0000-0000-000000000001",
+  "enrollment_token": "raw-token-from-create-response",
+  "endpoint": "http://localhost:8080/api",
+  "agent_version": "0.1.0"
+}
+```
+
+Expected response includes `device_id`, `agent_token`, and the effective policy. Reusing a one-use token should return `401 Unauthorized`.
+
+### Heartbeat Flow
+
+```http
+POST /agents/{device_id}/heartbeat
+Authorization: Bearer <agent_token>
+Content-Type: application/json
+```
+
+```json
+{
+  "tenant_id": "00000000-0000-0000-0000-000000000001",
+  "device_id": "00000000-0000-0000-0000-000000000010",
+  "agent_version": "0.1.0",
+  "status": "healthy",
+  "privacy_mode": "standard",
+  "queued_events": 0,
+  "collected_at": "2026-05-25T16:32:00Z"
+}
+```
+
+Expected result: `204 No Content`. Confirm liveness from the admin side:
+
+```http
+GET /v1/agent-devices/{device_id}
+Authorization: Bearer <admin access token>
+```
+
+### Inventory, Asset Discovery, And Software Discovery
+
+Run the agent one-shot sync:
+
+```bash
+/usr/local/device-agent/device-agent once
+```
+
+Equivalent HTTP request:
+
+```http
+POST /agents/{device_id}/inventory
+Authorization: Bearer <agent_token>
+Content-Type: application/json
+```
+
+Send the inventory payload from `docs/backend-agent-integration-spec.md`. Expected result: `204 No Content`.
+
+Verify device discovery:
+
+```http
+GET /v1/agent-devices
+Authorization: Bearer <admin access token>
+```
+
+Verify the latest raw inventory snapshot:
+
+```http
+GET /v1/agent-devices/{device_id}/inventory/latest
+Authorization: Bearer <admin access token>
+```
+
+Verify normalized software discovery:
+
+```http
+GET /v1/agent-devices/{device_id}/software
+Authorization: Bearer <admin access token>
+```
+
+Verify asset discovery:
+
+```http
+GET /v1/assets
+Authorization: Bearer <admin access token>
+```
+
+The linked asset includes `agentDeviceId`, discovered host/OS/architecture fields, hardware model, encryption/firewall posture, and last agent timestamps. If the agent reports `"serial_number": "redacted"`, the backend preserves existing serial data and does not overwrite it with the redacted placeholder.
+
+### Policy Flow
+
+Get or update tenant default policy:
+
+```http
+GET /v1/agent-policy
+Authorization: Bearer <admin access token>
+```
+
+```http
+PUT /v1/agent-policy
+Authorization: Bearer <admin access token>
+Content-Type: application/json
+```
+
+```json
+{
+  "heartbeat_interval_seconds": 300,
+  "inventory_interval_seconds": 1800,
+  "allow_scripts": false,
+  "script_timeout_seconds": 30,
+  "max_command_output_bytes": 16384,
+  "enabled_collectors": ["host", "hardware", "network", "software", "security", "users", "services"],
+  "privacy_mode_override": null
+}
+```
+
+Get or update a device override policy:
+
+```http
+GET /v1/agent-devices/{device_id}/policy
+PUT /v1/agent-devices/{device_id}/policy
+Authorization: Bearer <admin access token>
+```
+
+The agent fetches its effective policy with:
+
+```http
+GET /agents/{device_id}/policy
+Authorization: Bearer <agent_token>
+```
+
+Device policy overrides win over tenant policy. When no policy row exists, built-in defaults are returned.
+
+### Command And MDM-Control Flow
+
+Create a command:
+
+```http
+POST /v1/agent-devices/{device_id}/commands
+Authorization: Bearer <admin access token>
+Content-Type: application/json
+```
+
+```json
+{ "command": { "type": "collect_inventory" } }
+```
+
+Other supported command payloads:
+
+```json
+{ "command": { "type": "refresh_policy" } }
+{ "command": { "type": "restart_service" } }
+{ "command": { "type": "request_diagnostics" } }
+{ "command": { "type": "show_message", "title": "IT Notice", "body": "Your device is being inventoried." } }
+{ "command": { "type": "run_script", "shell": "sh", "script": "echo hello" } }
+```
+
+`run_script` is rejected with `409 Conflict` unless the effective tenant or device policy has `"allow_scripts": true`.
+
+Poll commands from the agent:
+
+```http
+GET /agents/{device_id}/commands?cursor=<last_command_id>
+Authorization: Bearer <agent_token>
+```
+
+Upload a command result:
+
+```http
+POST /agents/{device_id}/commands/{command_id}/result
+Authorization: Bearer <agent_token>
+Content-Type: application/json
+```
+
+```json
+{
+  "success": true,
+  "exit_code": 0,
+  "stdout": "hello\n",
+  "stderr": "",
+  "message": "script executed"
+}
+```
+
+Expected result: `204 No Content`. Admins can inspect command state and result:
+
+```http
+GET /v1/agent-devices/{device_id}/commands
+Authorization: Bearer <admin access token>
+```
+
+### Security Checks To Run
+
+- Call any `/agents/{device_id}/...` endpoint without `Authorization`; expect `401 Unauthorized`.
+- Call an agent endpoint with a random bearer token; expect `401 Unauthorized`.
+- Enroll two devices, then use device A's token against device B's path; expect `401 Unauthorized`.
+- Reuse an expired or already-consumed enrollment token; expect `401 Unauthorized`.
+- Try `run_script` before enabling scripts in policy; expect `409 Conflict`.
+
 ## Reservations
 
 Reservations are tenant-scoped.
