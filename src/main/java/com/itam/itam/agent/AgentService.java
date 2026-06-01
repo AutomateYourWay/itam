@@ -25,6 +25,8 @@ import com.itam.itam.common.error.ResourceNotFoundException;
 import com.itam.itam.common.tenant.TenantContext;
 import com.itam.itam.tenant.Tenant;
 import com.itam.itam.tenant.TenantRepository;
+import com.itam.itam.vendor.Vendor;
+import com.itam.itam.vendor.VendorRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -61,6 +63,7 @@ public class AgentService {
     private final AgentAuditEventRepository auditEventRepository;
     private final AssetRepository assetRepository;
     private final TenantRepository tenantRepository;
+    private final VendorRepository vendorRepository;
     private final AgentTokenService tokenService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -83,6 +86,7 @@ public class AgentService {
             AgentAuditEventRepository auditEventRepository,
             AssetRepository assetRepository,
             TenantRepository tenantRepository,
+            VendorRepository vendorRepository,
             AgentTokenService tokenService,
             ObjectMapper objectMapper,
             Clock clock
@@ -104,6 +108,7 @@ public class AgentService {
         this.auditEventRepository = auditEventRepository;
         this.assetRepository = assetRepository;
         this.tenantRepository = tenantRepository;
+        this.vendorRepository = vendorRepository;
         this.tokenService = tokenService;
         this.objectMapper = objectMapper;
         this.clock = clock;
@@ -276,6 +281,10 @@ public class AgentService {
                         firewallStatus,
                         collectedAt
                 )
+        );
+        assetRepository.findByAgentDeviceId(deviceId).ifPresent(
+                asset -> resolveVendor(principal.tenantId(), device.getManufacturer())
+                        .ifPresent(vendor -> asset.updateVendor(vendor.getId()))
         );
     }
 
@@ -452,6 +461,62 @@ public class AgentService {
         return requireAgentDevice(tenantId, deviceId);
     }
 
+    private AgentDevice requireAssetDevice(UUID tenantId, UUID assetId) {
+        final Asset asset = assetRepository.findById(assetId)
+                .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + assetId));
+        if (asset.getAgentDeviceId() == null) {
+            throw new ConflictException("Asset is not linked to an enrolled agent");
+        }
+        return requireAgentDevice(tenantId, asset.getAgentDeviceId());
+    }
+
+    public AgentDeviceResponse getAssetDevice(UUID assetId) {
+        return AgentDeviceResponse
+                .from(requireAssetDevice(TenantContext.requireTenantId(), assetId));
+    }
+
+    public InventorySnapshotResponse latestInventoryForAsset(UUID assetId) {
+        final UUID tenantId = TenantContext.requireTenantId();
+        final AgentDevice device = requireAssetDevice(tenantId, assetId);
+        return latestInventory(device.getId());
+    }
+
+    public List<SoftwareInstallationResponse> listSoftwareForAsset(UUID assetId) {
+        final UUID tenantId = TenantContext.requireTenantId();
+        final AgentDevice device = requireAssetDevice(tenantId, assetId);
+        return listSoftware(device.getId());
+    }
+
+    public AgentPolicyDto getAssetPolicy(UUID assetId) {
+        final UUID tenantId = TenantContext.requireTenantId();
+        final AgentDevice device = requireAssetDevice(tenantId, assetId);
+        return effectivePolicy(tenantId, device.getId());
+    }
+
+    @Transactional
+    public AgentPolicyDto updateAssetPolicy(UUID assetId, AgentPolicyDto request) {
+        final UUID tenantId = TenantContext.requireTenantId();
+        final AgentDevice device = requireAssetDevice(tenantId, assetId);
+        return updateDevicePolicy(device.getId(), request);
+    }
+
+    @Transactional
+    public AgentCommandEnvelope createAssetCommand(
+            UUID assetId,
+            AdminCreateCommandRequest request,
+            AuthenticatedUser user
+    ) {
+        final UUID tenantId = TenantContext.requireTenantId();
+        final AgentDevice device = requireAssetDevice(tenantId, assetId);
+        return createCommand(device.getId(), request, user);
+    }
+
+    public List<AgentCommandEnvelope> listAssetCommands(UUID assetId) {
+        final UUID tenantId = TenantContext.requireTenantId();
+        final AgentDevice device = requireAssetDevice(tenantId, assetId);
+        return listCommands(device.getId());
+    }
+
     private AgentCommand requireCommand(UUID tenantId, UUID deviceId, UUID commandId) {
         return commandRepository.findByTenantIdAndDeviceIdAndId(tenantId, deviceId, commandId)
                 .orElseThrow(
@@ -566,6 +631,19 @@ public class AgentService {
                     )
             );
         }
+    }
+
+    private java.util.Optional<Vendor> resolveVendor(
+            final UUID tenantId,
+            final String manufacturer
+    ) {
+        if (manufacturer == null || manufacturer.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        return vendorRepository.findByTenantIdAndNameIgnoreCase(tenantId, manufacturer).or(
+                () -> java.util.Optional
+                        .of(vendorRepository.save(new Vendor(tenantId, manufacturer.trim())))
+        );
     }
 
     private void clearLatestNormalized(UUID tenantId, UUID deviceId) {

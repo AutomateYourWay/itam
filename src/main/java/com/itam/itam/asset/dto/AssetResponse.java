@@ -2,6 +2,7 @@ package com.itam.itam.asset.dto;
 
 import com.itam.itam.asset.Asset;
 import com.itam.itam.asset.AssetStatus;
+import com.itam.itam.asset.AssetType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -11,12 +12,12 @@ import java.util.UUID;
 public record AssetResponse(
         UUID id, UUID tenantId, String name, String seqsNum, UUID locationId, UUID checkedOutToId,
         Instant checkoutFrom, Instant checkoutUntil, AssetStatus status, String ain,
-        String description, String manufacturer, String biosSerialNumber, BigDecimal purchasePrice,
-        BigDecimal salvageValue, LocalDate purchasedOn, UUID vendorId, UUID agentDeviceId,
-        String discoveredHostname, String discoveredOsName, String discoveredOsVersion,
-        String discoveredArch, String hardwareModel, String diskEncryptionStatus,
-        String firewallStatus, Instant agentLastSeenAt, Instant agentLastInventoryAt,
-        Instant createdAt, Instant updatedAt
+        AssetType assetType, String description, String manufacturer, String biosSerialNumber,
+        BigDecimal purchasePrice, BigDecimal salvageValue, LocalDate purchasedOn, UUID vendorId,
+        UUID agentDeviceId, String discoveredHostname, String discoveredOsName,
+        String discoveredOsVersion, String discoveredArch, String hardwareModel,
+        String diskEncryptionStatus, String firewallStatus, Instant agentLastSeenAt,
+        Instant agentLastInventoryAt, Instant createdAt, Instant updatedAt
 ) {
 
     /** Maps an asset entity into its API response shape. */
@@ -32,6 +33,7 @@ public record AssetResponse(
                 asset.getCheckoutUntil(),
                 asset.getStatus(),
                 asset.getAin(),
+                asset.getAssetType(),
                 asset.getDescription(),
                 asset.getManufacturer(),
                 asset.getBiosSerialNumber(),

@@ -731,6 +731,67 @@ Authorization: Bearer <admin access token>
 
 The linked asset includes `agentDeviceId`, discovered host/OS/architecture fields, hardware model, encryption/firewall posture, and last agent timestamps. If the agent reports `"serial_number": "redacted"`, the backend preserves existing serial data and does not overwrite it with the redacted placeholder.
 
+### Software Asset Management
+
+Discovered `software_installations` remain the agent-normalized latest per-device rows. Admin SAM APIs reconcile those rows into a tenant catalog and compare discovered installs with purchased entitlements.
+
+List the normalized catalog with discovery and entitlement rollups:
+
+```http
+GET /v1/software/catalog
+Authorization: Bearer <admin access token>
+```
+
+Create a license entitlement:
+
+```http
+POST /v1/software-licenses
+Authorization: Bearer <admin access token>
+Content-Type: application/json
+```
+
+```json
+{
+  "publisher": "Google",
+  "product_name": "Google Chrome",
+  "edition": null,
+  "license_metric": "DEVICE",
+  "quantity": 25,
+  "contract_number": "SAM-2026-001",
+  "starts_on": "2026-01-01",
+  "expires_on": "2026-12-31",
+  "renewal_notice_on": "2026-12-01",
+  "cost_amount": 1200.00,
+  "cost_currency": "USD",
+  "owner": "IT Operations",
+  "notes": "Annual device entitlement"
+}
+```
+
+List or update entitlements:
+
+```http
+GET /v1/software-licenses
+PUT /v1/software-licenses/{id}
+DELETE /v1/software-licenses/{id}
+Authorization: Bearer <admin access token>
+```
+
+Get the compliance summary:
+
+```http
+GET /v1/software/compliance
+Authorization: Bearer <admin access token>
+```
+
+Compliance states compare discovered install count with active entitlement quantity:
+
+```text
+COMPLIANT, UNDER_LICENSED, OVER_LICENSED, UNLICENSED
+```
+
+Products also surface `expiring_soon` and `next_expiry_on` when an entitlement is within the renewal window.
+
 ### Policy Flow
 
 Get or update tenant default policy:

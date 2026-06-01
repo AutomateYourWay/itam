@@ -15,6 +15,7 @@ import com.itam.itam.reservation.ReservationStatus;
 import com.itam.itam.user.User;
 import com.itam.itam.user.UserRepository;
 import com.itam.itam.user.UserRole;
+import com.itam.itam.vendor.VendorRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -35,6 +36,7 @@ public class AssetServiceImpl implements AssetService {
     private final ReservationRepository reservationRepository;
     private final UserRepository userRepository;
     private final LocationRepository locationRepository;
+    private final VendorRepository vendorRepository;
     private final NotificationService notificationService;
     private final Clock clock;
 
@@ -43,6 +45,7 @@ public class AssetServiceImpl implements AssetService {
             final ReservationRepository reservationRepository,
             final UserRepository userRepository,
             final LocationRepository locationRepository,
+            final VendorRepository vendorRepository,
             final NotificationService notificationService,
             final Clock clock
     ) {
@@ -50,6 +53,7 @@ public class AssetServiceImpl implements AssetService {
         this.reservationRepository = reservationRepository;
         this.userRepository = userRepository;
         this.locationRepository = locationRepository;
+        this.vendorRepository = vendorRepository;
         this.notificationService = notificationService;
         this.clock = clock;
     }
@@ -73,6 +77,7 @@ public class AssetServiceImpl implements AssetService {
         ensureCreateStatusAllowed(request.status());
         ensureAinAvailable(request.ain(), null);
         ensureLocationExists(request.locationId());
+        ensureVendorExists(request.vendorId());
         Asset asset = new Asset(request.name(), request.status());
         apply(asset, request);
         return AssetResponse.from(assetRepository.save(asset));
@@ -86,6 +91,7 @@ public class AssetServiceImpl implements AssetService {
         ensureAinAvailable(request.ain(), id);
         ensureGenericStatusUpdateAllowed(asset, request.status());
         ensureLocationExists(request.locationId());
+        ensureVendorExists(request.vendorId());
         apply(asset, request);
         return AssetResponse.from(asset);
     }
@@ -195,6 +201,12 @@ public class AssetServiceImpl implements AssetService {
     private void ensureLocationExists(UUID locationId) {
         if (locationId != null && !locationRepository.existsById(locationId)) {
             throw new ResourceNotFoundException("Location not found: " + locationId);
+        }
+    }
+
+    private void ensureVendorExists(UUID vendorId) {
+        if (vendorId != null && !vendorRepository.existsById(vendorId)) {
+            throw new ResourceNotFoundException("Vendor not found: " + vendorId);
         }
     }
 
