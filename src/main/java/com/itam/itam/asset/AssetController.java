@@ -1,5 +1,6 @@
 package com.itam.itam.asset;
 
+import com.itam.itam.auth.AuthenticatedUser;
 import com.itam.itam.asset.dto.AssetCheckinRequest;
 import com.itam.itam.asset.dto.AssetCheckoutRequest;
 import com.itam.itam.asset.dto.AssetRequest;
@@ -12,6 +13,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,15 +38,20 @@ public class AssetController {
     /** Returns assets for the current tenant. */
     @GetMapping
     @Operation(summary = "List assets")
-    public ApiResponse<List<AssetResponse>> list() {
-        return ApiResponse.success(assetService.list());
+    public ApiResponse<List<AssetResponse>> list(
+            @AuthenticationPrincipal final AuthenticatedUser authenticatedUser
+    ) {
+        return ApiResponse.success(assetService.list(authenticatedUser));
     }
 
     /** Returns an asset by UUID within the current tenant scope. */
     @GetMapping("/{id}")
     @Operation(summary = "Get an asset")
-    public ApiResponse<AssetResponse> get(@PathVariable final UUID id) {
-        return ApiResponse.success(assetService.get(id));
+    public ApiResponse<AssetResponse> get(
+            @PathVariable final UUID id,
+            @AuthenticationPrincipal final AuthenticatedUser authenticatedUser
+    ) {
+        return ApiResponse.success(assetService.get(id, authenticatedUser));
     }
 
     /** Creates an asset in the current tenant. */

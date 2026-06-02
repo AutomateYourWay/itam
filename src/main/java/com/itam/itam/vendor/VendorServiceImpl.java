@@ -1,5 +1,8 @@
 package com.itam.itam.vendor;
 
+import com.itam.itam.audit.AuditAction;
+import com.itam.itam.audit.AuditLogService;
+import com.itam.itam.audit.AuditResourceType;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
 import com.itam.itam.vendor.dto.VendorRequest;
@@ -15,9 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class VendorServiceImpl implements VendorService {
 
     private final VendorRepository vendorRepository;
+    private final AuditLogService auditLogService;
 
-    public VendorServiceImpl(final VendorRepository vendorRepository) {
+    public VendorServiceImpl(
+            final VendorRepository vendorRepository,
+            final AuditLogService auditLogService
+    ) {
         this.vendorRepository = vendorRepository;
+        this.auditLogService = auditLogService;
     }
 
     @Override
@@ -37,22 +45,51 @@ public class VendorServiceImpl implements VendorService {
         ensureNameAvailable(request.name(), null);
         final Vendor vendor = new Vendor(request.name());
         apply(vendor, request);
-        return VendorResponse.from(vendorRepository.save(vendor));
+        final VendorResponse response = VendorResponse.from(vendorRepository.save(vendor));
+        auditLogService.log(
+                AuditAction.CREATE,
+                AuditResourceType.VENDOR,
+                response.id(),
+                response.name(),
+                null,
+                response
+        );
+        return response;
     }
 
     @Override
     @Transactional
     public VendorResponse update(final UUID id, final VendorRequest request) {
         final Vendor vendor = findVendor(id);
+        final VendorResponse oldValues = VendorResponse.from(vendor);
         ensureNameAvailable(request.name(), id);
         apply(vendor, request);
-        return VendorResponse.from(vendor);
+        final VendorResponse response = VendorResponse.from(vendor);
+        auditLogService.log(
+                AuditAction.UPDATE,
+                AuditResourceType.VENDOR,
+                response.id(),
+                response.name(),
+                oldValues,
+                response
+        );
+        return response;
     }
 
     @Override
     @Transactional
     public void delete(final UUID id) {
-        vendorRepository.delete(findVendor(id));
+        final Vendor vendor = findVendor(id);
+        final VendorResponse oldValues = VendorResponse.from(vendor);
+        vendorRepository.delete(vendor);
+        auditLogService.log(
+                AuditAction.DELETE,
+                AuditResourceType.VENDOR,
+                oldValues.id(),
+                oldValues.name(),
+                oldValues,
+                null
+        );
     }
 
     private Vendor findVendor(final UUID id) {

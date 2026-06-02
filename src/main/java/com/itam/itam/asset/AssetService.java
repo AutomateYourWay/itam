@@ -1,5 +1,6 @@
 package com.itam.itam.asset;
 
+import com.itam.itam.auth.AuthenticatedUser;
 import com.itam.itam.asset.dto.AssetCheckinRequest;
 import com.itam.itam.asset.dto.AssetCheckoutRequest;
 import com.itam.itam.asset.dto.AssetRequest;
@@ -11,10 +12,10 @@ import java.util.UUID;
 public interface AssetService {
 
     /** Lists assets in the current tenant. */
-    List<AssetResponse> list();
+    List<AssetResponse> list(AuthenticatedUser authenticatedUser);
 
     /** Returns an asset from the current tenant by UUID. */
-    AssetResponse get(UUID id);
+    AssetResponse get(UUID id, AuthenticatedUser authenticatedUser);
 
     /** Creates an asset in the current tenant. */
     AssetResponse create(AssetRequest request);

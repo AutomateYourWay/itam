@@ -73,7 +73,7 @@ class AssetReservationLifecycleIntegrationTest {
         TenantContext.setTenant(tenant);
         employee = user("Jane", "Employee", UserRole.EMPLOYEE);
         secondEmployee = user("John", "Employee", UserRole.EMPLOYEE);
-        manager = user("Mary", "Manager", UserRole.MANAGER);
+        manager = user("Mary", "Technician", UserRole.TECHNICIAN);
     }
 
     @AfterEach
@@ -148,7 +148,7 @@ class AssetReservationLifecycleIntegrationTest {
                                 null
                         )
                 )
-        ).isInstanceOf(ConflictException.class).hasMessageContaining("admin or manager");
+        ).isInstanceOf(ConflictException.class).hasMessageContaining("admin, or technician");
 
         UUID maintenanceAssetId = createAsset(
                 "Broken laptop",

@@ -1,5 +1,6 @@
 package com.itam.itam.user;
 
+import com.itam.itam.auth.AuthenticatedUser;
 import com.itam.itam.user.dto.UserRequest;
 import com.itam.itam.user.dto.UserResponse;
 import com.itam.itam.common.response.ApiResponse;
@@ -10,6 +11,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,9 +51,10 @@ public class UserController {
     @Operation(summary = "Create a user")
     /** Creates a user in the current tenant. */
     public ResponseEntity<ApiResponse<UserResponse>> create(
-            @Valid @RequestBody final UserRequest request
+            @Valid @RequestBody final UserRequest request,
+            @AuthenticationPrincipal final AuthenticatedUser authenticatedUser
     ) {
-        final UserResponse response = userService.create(request);
+        final UserResponse response = userService.create(request, authenticatedUser);
         return ResponseEntity.created(URI.create("/api/v1/users/" + response.id()))
                 .body(ApiResponse.success(response));
     }
@@ -61,16 +64,20 @@ public class UserController {
     /** Replaces editable user fields within the current tenant scope. */
     public ApiResponse<UserResponse> update(
             @PathVariable final UUID id,
-            @Valid @RequestBody final UserRequest request
+            @Valid @RequestBody final UserRequest request,
+            @AuthenticationPrincipal final AuthenticatedUser authenticatedUser
     ) {
-        return ApiResponse.success(userService.update(id, request));
+        return ApiResponse.success(userService.update(id, request, authenticatedUser));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a user")
     /** Deletes a user from the current tenant scope. */
-    public ResponseEntity<Void> delete(@PathVariable final UUID id) {
-        userService.delete(id);
+    public ResponseEntity<Void> delete(
+            @PathVariable final UUID id,
+            @AuthenticationPrincipal final AuthenticatedUser authenticatedUser
+    ) {
+        userService.delete(id, authenticatedUser);
         return ResponseEntity.noContent().build();
     }
 }

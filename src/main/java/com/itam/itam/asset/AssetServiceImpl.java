@@ -1,5 +1,9 @@
 package com.itam.itam.asset;
 
+import com.itam.itam.auth.AuthenticatedUser;
+import com.itam.itam.audit.AuditAction;
+import com.itam.itam.audit.AuditLogService;
+import com.itam.itam.audit.AuditResourceType;
 import com.itam.itam.asset.dto.AssetCheckinRequest;
 import com.itam.itam.asset.dto.AssetCheckoutRequest;
 import com.itam.itam.asset.dto.AssetRequest;
@@ -22,6 +26,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +43,7 @@ public class AssetServiceImpl implements AssetService {
     private final LocationRepository locationRepository;
     private final VendorRepository vendorRepository;
     private final NotificationService notificationService;
+    private final AuditLogService auditLogService;
     private final Clock clock;
 
     public AssetServiceImpl(
@@ -47,6 +53,7 @@ public class AssetServiceImpl implements AssetService {
             final LocationRepository locationRepository,
             final VendorRepository vendorRepository,
             final NotificationService notificationService,
+            final AuditLogService auditLogService,
             final Clock clock
     ) {
         this.assetRepository = assetRepository;
@@ -55,19 +62,25 @@ public class AssetServiceImpl implements AssetService {
         this.locationRepository = locationRepository;
         this.vendorRepository = vendorRepository;
         this.notificationService = notificationService;
+        this.auditLogService = auditLogService;
         this.clock = clock;
     }
 
     /** Lists assets for the current tenant. */
     @Override
-    public List<AssetResponse> list() {
-        return assetRepository.findAllByOrderByNameAsc().stream().map(AssetResponse::from).toList();
+    public List<AssetResponse> list(final AuthenticatedUser authenticatedUser) {
+        final List<Asset> assets = authenticatedUser.role() == UserRole.EMPLOYEE
+                ? assetRepository.findAllByCheckedOutToIdOrderByNameAsc(authenticatedUser.userId())
+                : assetRepository.findAllByOrderByNameAsc();
+        return assets.stream().map(AssetResponse::from).toList();
     }
 
     /** Returns an asset from the current tenant or fails when it does not exist. */
     @Override
-    public AssetResponse get(UUID id) {
-        return AssetResponse.from(findAsset(id));
+    public AssetResponse get(final UUID id, final AuthenticatedUser authenticatedUser) {
+        final Asset asset = findAsset(id);
+        ensureCanViewAsset(asset, authenticatedUser);
+        return AssetResponse.from(asset);
     }
 
     /** Creates an asset for the current tenant. */
@@ -80,7 +93,16 @@ public class AssetServiceImpl implements AssetService {
         ensureVendorExists(request.vendorId());
         Asset asset = new Asset(request.name(), request.status());
         apply(asset, request);
-        return AssetResponse.from(assetRepository.save(asset));
+        final AssetResponse response = AssetResponse.from(assetRepository.save(asset));
+        auditLogService.log(
+                AuditAction.CREATE,
+                AuditResourceType.ASSET,
+                response.id(),
+                response.name(),
+                null,
+                response
+        );
+        return response;
     }
 
     /** Updates an asset after enforcing tenant-scoped AIN uniqueness. */
@@ -88,19 +110,39 @@ public class AssetServiceImpl implements AssetService {
     @Transactional
     public AssetResponse update(UUID id, AssetRequest request) {
         Asset asset = findAsset(id);
+        final AssetResponse oldValues = AssetResponse.from(asset);
         ensureAinAvailable(request.ain(), id);
         ensureGenericStatusUpdateAllowed(asset, request.status());
         ensureLocationExists(request.locationId());
         ensureVendorExists(request.vendorId());
         apply(asset, request);
-        return AssetResponse.from(asset);
+        final AssetResponse response = AssetResponse.from(asset);
+        auditLogService.log(
+                AuditAction.UPDATE,
+                AuditResourceType.ASSET,
+                response.id(),
+                response.name(),
+                oldValues,
+                response
+        );
+        return response;
     }
 
     /** Deletes an asset from the current tenant scope. */
     @Override
     @Transactional
     public void delete(UUID id) {
-        assetRepository.delete(findAsset(id));
+        final Asset asset = findAsset(id);
+        final AssetResponse oldValues = AssetResponse.from(asset);
+        assetRepository.delete(asset);
+        auditLogService.log(
+                AuditAction.DELETE,
+                AuditResourceType.ASSET,
+                oldValues.id(),
+                oldValues.name(),
+                oldValues,
+                null
+        );
     }
 
     /** Checks out an available asset from today until the requested return date. */
@@ -108,6 +150,7 @@ public class AssetServiceImpl implements AssetService {
     @Transactional
     public AssetResponse checkout(UUID id, AssetCheckoutRequest request) {
         Asset asset = findAsset(id);
+        final AssetResponse oldValues = AssetResponse.from(asset);
         Instant now = Instant.now(clock);
         ensureUserExists(request.checkedOutToId());
         ensureLocationExists(request.locationId());
@@ -130,7 +173,16 @@ public class AssetServiceImpl implements AssetService {
         if (reservation != null) {
             reservation.fulfill();
         }
-        return AssetResponse.from(asset);
+        final AssetResponse response = AssetResponse.from(asset);
+        auditLogService.log(
+                AuditAction.CHECKOUT,
+                AuditResourceType.ASSET,
+                response.id(),
+                response.name(),
+                oldValues,
+                response
+        );
+        return response;
     }
 
     private boolean returnDateIsAfterToday(Instant checkoutUntil, Instant now) {
@@ -144,6 +196,7 @@ public class AssetServiceImpl implements AssetService {
     @Transactional
     public AssetResponse checkin(UUID id, AssetCheckinRequest request) {
         Asset asset = findAsset(id);
+        final AssetResponse oldValues = AssetResponse.from(asset);
         if (asset.getStatus() != AssetStatus.CHECKED_OUT) {
             throw new ConflictException(
                     "Asset cannot be checked in from status " + asset.getStatus()
@@ -168,13 +221,32 @@ public class AssetServiceImpl implements AssetService {
         if (condition == CheckoutCondition.DAMAGED) {
             notificationService.assetReturnedDamaged(asset);
         }
-        return AssetResponse.from(asset);
+        final AssetResponse response = AssetResponse.from(asset);
+        auditLogService.log(
+                AuditAction.CHECKIN,
+                AuditResourceType.ASSET,
+                response.id(),
+                response.name(),
+                oldValues,
+                response
+        );
+        return response;
     }
 
     /** Loads a tenant-scoped asset or throws a consistent not-found exception. */
     private Asset findAsset(UUID id) {
         return assetRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + id));
+    }
+
+    private void ensureCanViewAsset(final Asset asset, final AuthenticatedUser authenticatedUser) {
+        if (authenticatedUser.role() != UserRole.EMPLOYEE) {
+            return;
+        }
+        if (authenticatedUser.userId().equals(asset.getCheckedOutToId())) {
+            return;
+        }
+        throw new AccessDeniedException("Employees can only view assigned assets");
     }
 
     /**
@@ -214,9 +286,12 @@ public class AssetServiceImpl implements AssetService {
         if (checkedOutToId.equals(performedById)) {
             return;
         }
-        if (performer.getRole() != UserRole.ADMIN && performer.getRole() != UserRole.MANAGER) {
+        final boolean canCheckoutForOthers = performer.getRole() == UserRole.OWNER
+                || performer.getRole() == UserRole.ADMIN
+                || performer.getRole() == UserRole.TECHNICIAN;
+        if (!canCheckoutForOthers) {
             throw new ConflictException(
-                    "Only an admin or manager can check out on behalf of another user"
+                    "Only an owner, admin, or technician can check out on behalf of another user"
             );
         }
     }

@@ -34,7 +34,7 @@ Checkout:
 - `checkoutUntil` must be after today's UTC date.
 - Checkout is rejected when its `[now, checkoutUntil)` range overlaps any `RESERVED` reservation for that asset.
 - If `reservationId` is supplied, that reservation must be `RESERVED`, already started, and not ended. On success it becomes `FULFILLED`.
-- If `performedById` differs from `checkedOutToId`, the performer must be an `ADMIN` or `MANAGER`.
+- If `performedById` differs from `checkedOutToId`, the performer must be an `OWNER`, `ADMIN`, or `TECHNICIAN`.
 
 Check-in:
 
@@ -235,7 +235,7 @@ Response:
 ## How To Test Manually
 
 1. Create a tenant.
-2. Create at least two users: one `EMPLOYEE`, one `MANAGER`.
+2. Create at least two users: one `EMPLOYEE`, one `ADMIN`.
 3. Create an `AVAILABLE` asset.
 4. Reserve the asset for a future range.
 5. Call availability for an overlapping range and confirm `available=false`.

@@ -18,6 +18,9 @@ import com.itam.itam.agent.dto.SoftwareInstallationResponse;
 import com.itam.itam.asset.Asset;
 import com.itam.itam.asset.AssetRepository;
 import com.itam.itam.asset.AssetStatus;
+import com.itam.itam.audit.AuditAction;
+import com.itam.itam.audit.AuditLogService;
+import com.itam.itam.audit.AuditResourceType;
 import com.itam.itam.auth.AuthenticatedUser;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
@@ -61,6 +64,7 @@ public class AgentService {
     private final AgentCommandRepository commandRepository;
     private final AgentCommandResultRepository commandResultRepository;
     private final AgentAuditEventRepository auditEventRepository;
+    private final AuditLogService auditLogService;
     private final AssetRepository assetRepository;
     private final TenantRepository tenantRepository;
     private final VendorRepository vendorRepository;
@@ -84,6 +88,7 @@ public class AgentService {
             AgentCommandRepository commandRepository,
             AgentCommandResultRepository commandResultRepository,
             AgentAuditEventRepository auditEventRepository,
+            AuditLogService auditLogService,
             AssetRepository assetRepository,
             TenantRepository tenantRepository,
             VendorRepository vendorRepository,
@@ -106,6 +111,7 @@ public class AgentService {
         this.commandRepository = commandRepository;
         this.commandResultRepository = commandResultRepository;
         this.auditEventRepository = auditEventRepository;
+        this.auditLogService = auditLogService;
         this.assetRepository = assetRepository;
         this.tenantRepository = tenantRepository;
         this.vendorRepository = vendorRepository;
@@ -138,6 +144,14 @@ public class AgentService {
         );
         enrollmentTokenRepository.save(token);
         audit(tenantId, null, user.userId(), "enrollment_token.created", "{}");
+        auditLogService.log(
+                AuditAction.GENERATE_TOKEN,
+                AuditResourceType.ENROLLMENT_TOKEN,
+                token.getId(),
+                token.getLabels(),
+                null,
+                EnrollmentTokenResponse.from(token, null)
+        );
         return EnrollmentTokenResponse.from(token, rawToken);
     }
 
@@ -180,6 +194,15 @@ public class AgentService {
             asset.linkAgentDevice(device.getId(), now);
             Asset savedAsset = assetRepository.save(asset);
             device.attachAsset(savedAsset.getId());
+            auditLogService.logAgent(
+                    tenantId,
+                    AuditAction.CREATE,
+                    AuditResourceType.AGENT_DEVICE,
+                    device.getId(),
+                    savedAsset.getName(),
+                    null,
+                    AgentDeviceResponse.from(device)
+            );
         } finally {
             TenantContext.clear();
         }
@@ -306,8 +329,18 @@ public class AgentService {
         UUID tenantId = TenantContext.requireTenantId();
         AgentPolicy policy = policyRepository.findByTenantIdAndDeviceIdIsNull(tenantId)
                 .orElseGet(() -> new AgentPolicy(tenantId, null, AgentPolicyDefaults.INSTANCE));
+        final AgentPolicyDto oldValues = AgentPolicyDto.from(policy);
         policy.update(request);
-        return AgentPolicyDto.from(policyRepository.save(policy));
+        final AgentPolicyDto response = AgentPolicyDto.from(policyRepository.save(policy));
+        auditLogService.log(
+                AuditAction.POLICY_CHANGE,
+                AuditResourceType.POLICY,
+                null,
+                "Tenant agent policy",
+                oldValues,
+                response
+        );
+        return response;
     }
 
     public AgentPolicyDto getDevicePolicy(UUID deviceId) {
@@ -322,8 +355,18 @@ public class AgentService {
         requireAdminDevice(tenantId, deviceId);
         AgentPolicy policy = policyRepository.findByTenantIdAndDeviceId(tenantId, deviceId)
                 .orElseGet(() -> new AgentPolicy(tenantId, deviceId, AgentPolicyDefaults.INSTANCE));
+        final AgentPolicyDto oldValues = AgentPolicyDto.from(policy);
         policy.update(request);
-        return AgentPolicyDto.from(policyRepository.save(policy));
+        final AgentPolicyDto response = AgentPolicyDto.from(policyRepository.save(policy));
+        auditLogService.log(
+                AuditAction.POLICY_CHANGE,
+                AuditResourceType.POLICY,
+                deviceId,
+                "Device agent policy",
+                oldValues,
+                response
+        );
+        return response;
     }
 
     @Transactional
@@ -398,6 +441,14 @@ public class AgentService {
                 )
         );
         audit(tenantId, deviceId, user.userId(), "command.created", command.getPayloadJson());
+        auditLogService.log(
+                AuditAction.RUN_COMMAND,
+                AuditResourceType.AGENT_DEVICE,
+                deviceId,
+                request.command().type(),
+                null,
+                request.command()
+        );
         return AgentCommandEnvelope.from(command, request.command(), null);
     }
 

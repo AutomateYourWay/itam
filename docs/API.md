@@ -34,7 +34,7 @@ Role-protected endpoint groups:
 
 ```text
 /v1/tenants/** requires ADMIN
-/v1/users/** requires ADMIN or MANAGER
+/v1/users/** requires MANAGE_USERS for writes. Read-only lookup is also available to checkout/reservation roles.
 All other protected endpoints require any valid authenticated user
 ```
 
@@ -187,7 +187,7 @@ Users are tenant-scoped. Passwords are accepted in requests and stored as BCrypt
 Valid roles:
 
 ```text
-ADMIN, MANAGER, EMPLOYEE
+OWNER, ADMIN, TECHNICIAN, AUDITOR, EMPLOYEE
 ```
 
 Valid statuses:

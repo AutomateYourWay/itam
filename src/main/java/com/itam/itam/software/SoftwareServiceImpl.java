@@ -2,6 +2,9 @@ package com.itam.itam.software;
 
 import com.itam.itam.agent.SoftwareInstallationRepository;
 import com.itam.itam.agent.SoftwareInstallationRepository.SoftwareInstallationSummary;
+import com.itam.itam.audit.AuditAction;
+import com.itam.itam.audit.AuditLogService;
+import com.itam.itam.audit.AuditResourceType;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ResourceNotFoundException;
 import com.itam.itam.common.tenant.TenantContext;
@@ -31,17 +34,20 @@ public class SoftwareServiceImpl implements SoftwareService {
     private final SoftwareProductRepository productRepository;
     private final SoftwareLicenseEntitlementRepository entitlementRepository;
     private final SoftwareInstallationRepository installationRepository;
+    private final AuditLogService auditLogService;
     private final Clock clock;
 
     public SoftwareServiceImpl(
             final SoftwareProductRepository productRepository,
             final SoftwareLicenseEntitlementRepository entitlementRepository,
             final SoftwareInstallationRepository installationRepository,
+            final AuditLogService auditLogService,
             final Clock clock
     ) {
         this.productRepository = productRepository;
         this.entitlementRepository = entitlementRepository;
         this.installationRepository = installationRepository;
+        this.auditLogService = auditLogService;
         this.clock = clock;
     }
 
@@ -114,8 +120,17 @@ public class SoftwareServiceImpl implements SoftwareService {
                 request.quantity()
         );
         apply(entitlement, product.getId(), request);
-        return SoftwareLicenseEntitlementResponse
+        final SoftwareLicenseEntitlementResponse response = SoftwareLicenseEntitlementResponse
                 .from(entitlementRepository.save(entitlement), product);
+        auditLogService.log(
+                AuditAction.CREATE,
+                AuditResourceType.LICENSE,
+                response.id(),
+                response.productName(),
+                null,
+                response
+        );
+        return response;
     }
 
     @Override
@@ -127,16 +142,41 @@ public class SoftwareServiceImpl implements SoftwareService {
         validateEntitlementWindow(request);
         final UUID tenantId = TenantContext.requireTenantId();
         final SoftwareLicenseEntitlement entitlement = requireEntitlement(tenantId, id);
+        final SoftwareProduct oldProduct = requireProduct(tenantId, entitlement.getProductId());
+        final SoftwareLicenseEntitlementResponse oldValues = SoftwareLicenseEntitlementResponse
+                .from(entitlement, oldProduct);
         final SoftwareProduct product = resolveProduct(tenantId, request);
         apply(entitlement, product.getId(), request);
-        return SoftwareLicenseEntitlementResponse.from(entitlement, product);
+        final SoftwareLicenseEntitlementResponse response = SoftwareLicenseEntitlementResponse
+                .from(entitlement, product);
+        auditLogService.log(
+                AuditAction.UPDATE,
+                AuditResourceType.LICENSE,
+                response.id(),
+                response.productName(),
+                oldValues,
+                response
+        );
+        return response;
     }
 
     @Override
     @Transactional
     public void deleteEntitlement(final UUID id) {
         final UUID tenantId = TenantContext.requireTenantId();
-        entitlementRepository.delete(requireEntitlement(tenantId, id));
+        final SoftwareLicenseEntitlement entitlement = requireEntitlement(tenantId, id);
+        final SoftwareProduct product = requireProduct(tenantId, entitlement.getProductId());
+        final SoftwareLicenseEntitlementResponse oldValues = SoftwareLicenseEntitlementResponse
+                .from(entitlement, product);
+        entitlementRepository.delete(entitlement);
+        auditLogService.log(
+                AuditAction.DELETE,
+                AuditResourceType.LICENSE,
+                oldValues.id(),
+                oldValues.productName(),
+                oldValues,
+                null
+        );
     }
 
     private List<SoftwareCatalogItemResponse> catalogItems(final UUID tenantId) {

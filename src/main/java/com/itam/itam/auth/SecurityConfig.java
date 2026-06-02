@@ -35,6 +35,22 @@ public class SecurityConfig {
             .of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
     private static final List<String> ALLOWED_HEADERS = List
             .of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "X-Tenant-Id");
+    private static final String VIEW_ASSETS = "PERMISSION_VIEW_ASSETS";
+    private static final String VIEW_ASSIGNED_ASSETS = "PERMISSION_VIEW_ASSIGNED_ASSETS";
+    private static final String EDIT_ASSETS = "PERMISSION_EDIT_ASSETS";
+    private static final String DELETE_ASSETS = "PERMISSION_DELETE_ASSETS";
+    private static final String MANAGE_USERS = "PERMISSION_MANAGE_USERS";
+    private static final String MANAGE_POLICIES = "PERMISSION_MANAGE_POLICIES";
+    private static final String VIEW_AGENTS = "PERMISSION_VIEW_AGENTS";
+    private static final String MANAGE_AGENTS = "PERMISSION_MANAGE_AGENTS";
+    private static final String RUN_AGENT_COMMANDS = "PERMISSION_RUN_AGENT_COMMANDS";
+    private static final String VIEW_SOFTWARE_INVENTORY = "PERMISSION_VIEW_SOFTWARE_INVENTORY";
+    private static final String MANAGE_LICENSES = "PERMISSION_MANAGE_LICENSES";
+    private static final String MANAGE_VENDORS = "PERMISSION_MANAGE_VENDORS";
+    private static final String MANAGE_LOCATIONS = "PERMISSION_MANAGE_LOCATIONS";
+    private static final String MANAGE_RESERVATIONS = "PERMISSION_MANAGE_RESERVATIONS";
+    private static final String MANAGE_TENANT = "PERMISSION_MANAGE_TENANT";
+    private static final String VIEW_AUDIT_LOGS = "PERMISSION_VIEW_AUDIT_LOGS";
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final AgentAuthenticationFilter agentAuthenticationFilter;
@@ -59,23 +75,20 @@ public class SecurityConfig {
         return http.csrf(AbstractHttpConfigurer::disable).cors(Customizer.withDefaults())
                 .sessionManagement(
                         session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                )
-                .exceptionHandling(
-                        exceptions -> exceptions
-                                .authenticationEntryPoint(
-                                        (request, response, authException) -> writeError(
-                                                response,
-                                                HttpServletResponse.SC_UNAUTHORIZED,
-                                                "Authentication required"
-                                        )
+                ).exceptionHandling(
+                        exceptions -> exceptions.authenticationEntryPoint(
+                                (request, response, authException) -> writeError(
+                                        response,
+                                        HttpServletResponse.SC_UNAUTHORIZED,
+                                        "Authentication required"
                                 )
-                                .accessDeniedHandler(
-                                        (request, response, accessDeniedException) -> writeError(
-                                                response,
-                                                HttpServletResponse.SC_FORBIDDEN,
-                                                "Access denied"
-                                        )
+                        ).accessDeniedHandler(
+                                (request, response, accessDeniedException) -> writeError(
+                                        response,
+                                        HttpServletResponse.SC_FORBIDDEN,
+                                        "Access denied"
                                 )
+                        )
                 )
                 .authorizeHttpRequests(
                         auth -> auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
@@ -84,21 +97,71 @@ public class SecurityConfig {
                                         "/v1/auth/sign-out",
                                         "/v1/tenants/signup",
                                         "/agents/enroll"
-                                ).permitAll()
-                                .requestMatchers(
+                                ).permitAll().requestMatchers(
                                         "/swagger-ui.html",
                                         "/swagger-ui/**",
                                         "/v3/api-docs/**"
                                 ).permitAll().requestMatchers("/agents/**").hasRole("AGENT")
-                                .requestMatchers("/v1/agent-enrollment-tokens/**").hasRole("ADMIN")
-                                .requestMatchers("/v1/agent-policy/**")
-                                .hasAnyRole("ADMIN", "MANAGER")
-                                .requestMatchers("/v1/agent-devices/**")
-                                .hasAnyRole("ADMIN", "MANAGER")
-                                .requestMatchers("/v1/software/**", "/v1/software-licenses/**")
-                                .hasAnyRole("ADMIN", "MANAGER").requestMatchers("/v1/tenants/**")
-                                .hasRole("ADMIN").requestMatchers("/v1/users/**")
-                                .hasAnyRole("ADMIN", "MANAGER").anyRequest().authenticated()
+                                .requestMatchers(HttpMethod.GET, "/v1/audit-logs/**")
+                                .hasAuthority(VIEW_AUDIT_LOGS)
+                                .requestMatchers(HttpMethod.GET, "/v1/assets/*/audit-logs")
+                                .hasAuthority(VIEW_AUDIT_LOGS)
+                                .requestMatchers(HttpMethod.GET, "/v1/assets/**")
+                                .hasAnyAuthority(VIEW_ASSETS, VIEW_ASSIGNED_ASSETS)
+                                .requestMatchers(HttpMethod.DELETE, "/v1/assets/**")
+                                .hasAuthority(DELETE_ASSETS)
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/v1/assets/*/checkout",
+                                        "/v1/assets/*/checkin"
+                                ).hasAuthority(EDIT_ASSETS)
+                                .requestMatchers(HttpMethod.POST, "/v1/assets/*/reservations")
+                                .hasAnyAuthority(EDIT_ASSETS, MANAGE_RESERVATIONS)
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/v1/assets/*/reservations/*/cancel"
+                                ).hasAnyAuthority(EDIT_ASSETS, MANAGE_RESERVATIONS)
+                                .requestMatchers(HttpMethod.POST, "/v1/assets/*/agent/commands")
+                                .hasAuthority(RUN_AGENT_COMMANDS)
+                                .requestMatchers(HttpMethod.PUT, "/v1/assets/*/agent/policy")
+                                .hasAuthority(MANAGE_POLICIES)
+                                .requestMatchers(HttpMethod.POST, "/v1/assets/**")
+                                .hasAuthority(EDIT_ASSETS)
+                                .requestMatchers(HttpMethod.PUT, "/v1/assets/**")
+                                .hasAuthority(EDIT_ASSETS)
+                                .requestMatchers(HttpMethod.GET, "/v1/agent-enrollment-tokens/**")
+                                .hasAuthority(MANAGE_AGENTS)
+                                .requestMatchers(HttpMethod.POST, "/v1/agent-enrollment-tokens/**")
+                                .hasAuthority(MANAGE_AGENTS)
+                                .requestMatchers(HttpMethod.GET, "/v1/agent-devices/**")
+                                .hasAnyAuthority(VIEW_AGENTS, MANAGE_AGENTS)
+                                .requestMatchers(HttpMethod.POST, "/v1/agent-devices/*/commands")
+                                .hasAuthority(RUN_AGENT_COMMANDS)
+                                .requestMatchers(HttpMethod.PUT, "/v1/agent-devices/*/policy")
+                                .hasAuthority(MANAGE_POLICIES)
+                                .requestMatchers(HttpMethod.GET, "/v1/agent-policy/**")
+                                .hasAnyAuthority(VIEW_AGENTS, MANAGE_AGENTS, MANAGE_POLICIES)
+                                .requestMatchers(HttpMethod.PUT, "/v1/agent-policy/**")
+                                .hasAuthority(MANAGE_POLICIES)
+                                .requestMatchers(HttpMethod.GET, "/v1/software/**")
+                                .hasAnyAuthority(VIEW_SOFTWARE_INVENTORY, MANAGE_LICENSES)
+                                .requestMatchers(HttpMethod.GET, "/v1/software-licenses/**")
+                                .hasAnyAuthority(VIEW_SOFTWARE_INVENTORY, MANAGE_LICENSES)
+                                .requestMatchers("/v1/software-licenses/**")
+                                .hasAuthority(MANAGE_LICENSES)
+                                .requestMatchers(HttpMethod.GET, "/v1/vendors/**")
+                                .hasAnyAuthority(VIEW_ASSETS, MANAGE_VENDORS)
+                                .requestMatchers("/v1/vendors/**").hasAuthority(MANAGE_VENDORS)
+                                .requestMatchers(HttpMethod.GET, "/v1/locations/**")
+                                .hasAnyAuthority(VIEW_ASSETS, MANAGE_LOCATIONS)
+                                .requestMatchers("/v1/locations/**").hasAuthority(MANAGE_LOCATIONS)
+                                .requestMatchers(HttpMethod.GET, "/v1/users/**")
+                                .hasAnyAuthority(MANAGE_USERS, EDIT_ASSETS, MANAGE_RESERVATIONS)
+                                .requestMatchers("/v1/users/**").hasAuthority(MANAGE_USERS)
+                                .requestMatchers("/v1/tenants/**").hasAuthority(MANAGE_TENANT)
+                                .requestMatchers(HttpMethod.GET, "/v1/csv/**")
+                                .hasAuthority(VIEW_ASSETS).requestMatchers("/v1/csv/**")
+                                .hasAuthority(EDIT_ASSETS).anyRequest().authenticated()
                 ).addFilterBefore(signInRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(
                         agentAuthenticationFilter,

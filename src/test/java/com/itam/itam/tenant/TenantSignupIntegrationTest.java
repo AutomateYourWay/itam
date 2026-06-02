@@ -60,7 +60,7 @@ class TenantSignupIntegrationTest {
         assertThat(response.tenant().name()).isEqualTo("Signup Company");
         assertThat(response.tenant().subdomain()).isEqualTo(subdomain);
         assertThat(user.getTenantId()).isEqualTo(tenant.getId());
-        assertThat(user.getRole()).isEqualTo(UserRole.ADMIN);
+        assertThat(user.getRole()).isEqualTo(UserRole.OWNER);
         assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(user.getEmail()).isEqualTo("owner@example.test");
         assertThat(user.getPhoneNumber()).isEqualTo("+491234567");

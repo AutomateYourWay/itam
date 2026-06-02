@@ -1,5 +1,8 @@
 package com.itam.itam.auth;
 
+import com.itam.itam.audit.AuditAction;
+import com.itam.itam.audit.AuditLogService;
+import com.itam.itam.audit.AuditResourceType;
 import com.itam.itam.auth.JwtService.TokenIssue;
 import com.itam.itam.auth.dto.SignInRequest;
 import com.itam.itam.auth.dto.SignInResponse;
@@ -28,17 +31,20 @@ public class AuthServiceImpl implements AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final AuditLogService auditLogService;
 
     public AuthServiceImpl(
             final TenantRepository tenantRepository,
             final UserRepository userRepository,
             final PasswordEncoder passwordEncoder,
-            final JwtService jwtService
+            final JwtService jwtService,
+            final AuditLogService auditLogService
     ) {
         this.tenantRepository = tenantRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.auditLogService = auditLogService;
     }
 
     @Override
@@ -56,6 +62,16 @@ public class AuthServiceImpl implements AuthService {
                     .orElseThrow(() -> new AuthenticationFailedException(INVALID_CREDENTIALS));
             ensureCanSignIn(user, request.password());
             final TokenIssue tokenIssue = jwtService.issueAccessToken(user);
+            auditLogService.logUser(
+                    tenant.getId(),
+                    user.getId(),
+                    AuditAction.LOGIN,
+                    AuditResourceType.AUTH,
+                    user.getId(),
+                    user.getEmail(),
+                    null,
+                    java.util.Map.of("email", user.getEmail())
+            );
             return new SignInResponse(
                     BEARER_TOKEN_TYPE,
                     tokenIssue.token(),

@@ -82,7 +82,7 @@ public class TenantServiceImpl implements TenantService {
                     request.firstName(),
                     request.lastName(),
                     request.email(),
-                    UserRole.ADMIN,
+                    UserRole.OWNER,
                     passwordHash,
                     UserStatus.ACTIVE
             );
@@ -91,7 +91,7 @@ public class TenantServiceImpl implements TenantService {
                     request.lastName(),
                     null,
                     request.email(),
-                    UserRole.ADMIN,
+                    UserRole.OWNER,
                     null,
                     request.phone(),
                     passwordHash,

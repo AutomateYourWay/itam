@@ -16,6 +16,9 @@ public interface AssetRepository extends JpaRepository<Asset, UUID> {
      */
     List<Asset> findAllByOrderByNameAsc();
 
+    /** Lists assets currently checked out to a user in the current tenant scope. */
+    List<Asset> findAllByCheckedOutToIdOrderByNameAsc(UUID checkedOutToId);
+
     /**
      * Checks whether an asset inventory number already exists in the current tenant
      * scope.

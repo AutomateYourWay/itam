@@ -1,5 +1,8 @@
 package com.itam.itam.reservation;
 
+import com.itam.itam.audit.AuditAction;
+import com.itam.itam.audit.AuditLogService;
+import com.itam.itam.audit.AuditResourceType;
 import com.itam.itam.asset.Asset;
 import com.itam.itam.asset.AssetRepository;
 import com.itam.itam.asset.AssetStatus;
@@ -33,6 +36,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final AssetRepository assetRepository;
     private final UserRepository userRepository;
     private final LocationRepository locationRepository;
+    private final AuditLogService auditLogService;
     private final Clock clock;
 
     public ReservationServiceImpl(
@@ -40,12 +44,14 @@ public class ReservationServiceImpl implements ReservationService {
             final AssetRepository assetRepository,
             final UserRepository userRepository,
             final LocationRepository locationRepository,
+            final AuditLogService auditLogService,
             final Clock clock
     ) {
         this.reservationRepository = reservationRepository;
         this.assetRepository = assetRepository;
         this.userRepository = userRepository;
         this.locationRepository = locationRepository;
+        this.auditLogService = auditLogService;
         this.clock = clock;
     }
 
@@ -89,7 +95,17 @@ public class ReservationServiceImpl implements ReservationService {
                 request.dateTo(),
                 request.comments()
         );
-        return ReservationResponse.from(reservationRepository.save(reservation));
+        final ReservationResponse response = ReservationResponse
+                .from(reservationRepository.save(reservation));
+        auditLogService.log(
+                AuditAction.RESERVE,
+                AuditResourceType.ASSET,
+                assetId,
+                asset.getName(),
+                null,
+                response
+        );
+        return response;
     }
 
     @Override
@@ -97,6 +113,7 @@ public class ReservationServiceImpl implements ReservationService {
     public ReservationResponse cancel(UUID assetId, UUID reservationId) {
         ensureAssetExists(assetId);
         Reservation reservation = findReservation(assetId, reservationId);
+        final ReservationResponse oldValues = ReservationResponse.from(reservation);
         if (!reservation.isReserved()) {
             throw new ConflictException("Only RESERVED reservations can be cancelled");
         }
@@ -104,7 +121,16 @@ public class ReservationServiceImpl implements ReservationService {
             throw new ConflictException("Expired reservations cannot be cancelled");
         }
         reservation.cancel();
-        return ReservationResponse.from(reservation);
+        final ReservationResponse response = ReservationResponse.from(reservation);
+        auditLogService.log(
+                AuditAction.CANCEL_RESERVATION,
+                AuditResourceType.ASSET,
+                assetId,
+                reservation.getAsset().getName(),
+                oldValues,
+                response
+        );
+        return response;
     }
 
     @Override

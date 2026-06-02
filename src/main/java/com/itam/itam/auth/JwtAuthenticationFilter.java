@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.http.MediaType;
@@ -28,6 +29,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String ROLE_PREFIX = "ROLE_";
+    private static final String PERMISSION_PREFIX = "PERMISSION_";
     private static final String SIGN_IN_PATH = "/v1/auth/sign-in";
     private static final String SIGN_OUT_PATH = "/v1/auth/sign-out";
     private static final String TENANT_SIGNUP_PATH = "/v1/tenants/signup";
@@ -98,10 +100,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private Authentication toAuthentication(final AuthenticatedUser authenticatedUser) {
-        final SimpleGrantedAuthority authority = new SimpleGrantedAuthority(
-                ROLE_PREFIX + authenticatedUser.role().name()
-        );
-        return new UsernamePasswordAuthenticationToken(authenticatedUser, null, List.of(authority));
+        final List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+        authorities.add(new SimpleGrantedAuthority(ROLE_PREFIX + authenticatedUser.role().name()));
+        authenticatedUser.role().permissions().stream().map(
+                permission -> new SimpleGrantedAuthority(PERMISSION_PREFIX + permission.name())
+        ).forEach(authorities::add);
+        return new UsernamePasswordAuthenticationToken(authenticatedUser, null, authorities);
     }
 
     private void writeUnauthorized(final HttpServletResponse response, final String message)
