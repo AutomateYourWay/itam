@@ -38,6 +38,10 @@ public class Asset extends TenantScopedEntity {
     @Column(nullable = false)
     private AssetStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AssetType assetType = AssetType.MANUAL;
+
     private String ain;
 
     private String description;
@@ -115,6 +119,10 @@ public class Asset extends TenantScopedEntity {
 
     public AssetStatus getStatus() {
         return status;
+    }
+
+    public AssetType getAssetType() {
+        return assetType;
     }
 
     public String getAin() {
@@ -224,6 +232,7 @@ public class Asset extends TenantScopedEntity {
     public void linkAgentDevice(UUID agentDeviceId, Instant enrolledAt) {
         this.agentDeviceId = agentDeviceId;
         this.agentLastSeenAt = enrolledAt;
+        this.assetType = AssetType.DISCOVERED;
     }
 
     /** Applies endpoint discovery summary fields collected by the agent. */
@@ -253,6 +262,11 @@ public class Asset extends TenantScopedEntity {
         this.firewallStatus = firewallStatus;
         this.agentLastInventoryAt = lastInventoryAt;
         this.agentLastSeenAt = lastInventoryAt;
+    }
+
+    /** Assigns a detected or manually selected vendor. */
+    public void updateVendor(UUID vendorId) {
+        this.vendorId = vendorId;
     }
 
     /**

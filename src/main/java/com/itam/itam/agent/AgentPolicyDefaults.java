@@ -13,7 +13,7 @@ public final class AgentPolicyDefaults {
 
     public AgentPolicyDto toDto() {
         return new AgentPolicyDto(
-                300,
+                60,
                 1800,
                 false,
                 30,

@@ -9,5 +9,5 @@ import java.util.UUID;
  */
 public record AgentEnrollResponse(
         @JsonProperty("device_id") UUID deviceId, @JsonProperty("agent_token") String agentToken,
-        AgentPolicyDto policy
+        @JsonProperty("tenant_id") UUID tenantId, AgentPolicyDto policy
 ) {}

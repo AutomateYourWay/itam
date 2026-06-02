@@ -1,0 +1,21 @@
+tenant_id = "bcf88670-e848-49aa-a5ed-e9fae9450f1e"
+endpoint = "http://basit.localhost:5173/api"
+privacy_mode = "standard"
+dry_run = false
+offline = false
+
+[policy]
+heartbeat_interval_seconds = 300
+inventory_interval_seconds = 1800
+allow_scripts = false
+script_timeout_seconds = 30
+max_command_output_bytes = 16384
+enabled_collectors = [
+    "host",
+    "hardware",
+    "network",
+    "software",
+    "security",
+    "users",
+    "services",
+]

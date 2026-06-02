@@ -94,6 +94,8 @@ public class SecurityConfig {
                                 .requestMatchers("/v1/agent-policy/**")
                                 .hasAnyRole("ADMIN", "MANAGER")
                                 .requestMatchers("/v1/agent-devices/**")
+                                .hasAnyRole("ADMIN", "MANAGER")
+                                .requestMatchers("/v1/software/**", "/v1/software-licenses/**")
                                 .hasAnyRole("ADMIN", "MANAGER").requestMatchers("/v1/tenants/**")
                                 .hasRole("ADMIN").requestMatchers("/v1/users/**")
                                 .hasAnyRole("ADMIN", "MANAGER").anyRequest().authenticated()

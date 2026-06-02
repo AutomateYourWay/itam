@@ -63,14 +63,31 @@ public class AgentAdminController {
         return ApiResponse.success(agentService.getDevice(deviceId));
     }
 
+    @GetMapping("/assets/{assetId}/agent")
+    public ApiResponse<AgentDeviceResponse> getAssetAgent(@PathVariable UUID assetId) {
+        return ApiResponse.success(agentService.getAssetDevice(assetId));
+    }
+
     @GetMapping("/agent-devices/{deviceId}/inventory/latest")
     public ApiResponse<InventorySnapshotResponse> latestInventory(@PathVariable UUID deviceId) {
         return ApiResponse.success(agentService.latestInventory(deviceId));
     }
 
+    @GetMapping("/assets/{assetId}/agent/inventory/latest")
+    public ApiResponse<InventorySnapshotResponse> latestAssetInventory(@PathVariable UUID assetId) {
+        return ApiResponse.success(agentService.latestInventoryForAsset(assetId));
+    }
+
     @GetMapping("/agent-devices/{deviceId}/software")
     public ApiResponse<List<SoftwareInstallationResponse>> software(@PathVariable UUID deviceId) {
         return ApiResponse.success(agentService.listSoftware(deviceId));
+    }
+
+    @GetMapping("/assets/{assetId}/agent/software")
+    public ApiResponse<List<SoftwareInstallationResponse>> assetSoftware(
+            @PathVariable UUID assetId
+    ) {
+        return ApiResponse.success(agentService.listSoftwareForAsset(assetId));
     }
 
     @GetMapping("/agent-policy")
@@ -90,12 +107,25 @@ public class AgentAdminController {
         return ApiResponse.success(agentService.getDevicePolicy(deviceId));
     }
 
+    @GetMapping("/assets/{assetId}/agent/policy")
+    public ApiResponse<AgentPolicyDto> getAssetPolicy(@PathVariable UUID assetId) {
+        return ApiResponse.success(agentService.getAssetPolicy(assetId));
+    }
+
     @PutMapping("/agent-devices/{deviceId}/policy")
     public ApiResponse<AgentPolicyDto> updateDevicePolicy(
             @PathVariable UUID deviceId,
             @Valid @RequestBody AgentPolicyDto request
     ) {
         return ApiResponse.success(agentService.updateDevicePolicy(deviceId, request));
+    }
+
+    @PutMapping("/assets/{assetId}/agent/policy")
+    public ApiResponse<AgentPolicyDto> updateAssetPolicy(
+            @PathVariable UUID assetId,
+            @Valid @RequestBody AgentPolicyDto request
+    ) {
+        return ApiResponse.success(agentService.updateAssetPolicy(assetId, request));
     }
 
     @PostMapping("/agent-devices/{deviceId}/commands")
@@ -110,8 +140,25 @@ public class AgentAdminController {
         ).body(ApiResponse.success(response));
     }
 
+    @PostMapping("/assets/{assetId}/agent/commands")
+    public ResponseEntity<ApiResponse<AgentCommandEnvelope>> createAssetCommand(
+            @PathVariable UUID assetId,
+            @Valid @RequestBody AdminCreateCommandRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        AgentCommandEnvelope response = agentService.createAssetCommand(assetId, request, user);
+        return ResponseEntity.created(
+                URI.create("/api/v1/assets/" + assetId + "/agent/commands/" + response.id())
+        ).body(ApiResponse.success(response));
+    }
+
     @GetMapping("/agent-devices/{deviceId}/commands")
     public ApiResponse<List<AgentCommandEnvelope>> listCommands(@PathVariable UUID deviceId) {
         return ApiResponse.success(agentService.listCommands(deviceId));
+    }
+
+    @GetMapping("/assets/{assetId}/agent/commands")
+    public ApiResponse<List<AgentCommandEnvelope>> listAssetCommands(@PathVariable UUID assetId) {
+        return ApiResponse.success(agentService.listAssetCommands(assetId));
     }
 }
