@@ -150,27 +150,28 @@ public class AgentService {
     @Transactional
     public AgentEnrollResponse enroll(AgentEnrollRequest request) {
         Instant now = Instant.now(clock);
-        Tenant tenant = tenantRepository.findById(request.tenantId()).orElseThrow(
-                () -> new ResourceNotFoundException("Tenant not found: " + request.tenantId())
-        );
         AgentEnrollmentToken enrollmentToken = enrollmentTokenRepository
                 .findByTokenHash(tokenService.hash(request.enrollmentToken())).orElseThrow(
                         () -> new com.itam.itam.auth.AuthenticationFailedException(
                                 "Enrollment token is expired or invalid"
                         )
                 );
-        if (!enrollmentToken.canUse(request.tenantId(), now)) {
+        UUID tenantId = request.tenantId() == null
+                ? enrollmentToken.getTenantId()
+                : request.tenantId();
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Tenant not found: " + tenantId));
+        if (!enrollmentToken.canUse(tenantId, now)) {
             throw new com.itam.itam.auth.AuthenticationFailedException(
                     "Enrollment token is expired or invalid"
             );
         }
 
         AgentDevice device = deviceRepository
-                .save(new AgentDevice(request.tenantId(), request.agentVersion(), now));
+                .save(new AgentDevice(tenantId, request.agentVersion(), now));
         String rawAgentToken = tokenService.generateToken();
-        agentTokenRepository.save(
-                new AgentToken(request.tenantId(), device.getId(), tokenService.hash(rawAgentToken))
-        );
+        agentTokenRepository
+                .save(new AgentToken(tenantId, device.getId(), tokenService.hash(rawAgentToken)));
         enrollmentToken.markUsed();
 
         try {
@@ -183,11 +184,12 @@ public class AgentService {
             TenantContext.clear();
         }
 
-        audit(request.tenantId(), device.getId(), null, "agent.enrolled", "{}");
+        audit(tenantId, device.getId(), null, "agent.enrolled", "{}");
         return new AgentEnrollResponse(
                 device.getId(),
                 rawAgentToken,
-                effectivePolicy(request.tenantId(), device.getId())
+                tenantId,
+                effectivePolicy(tenantId, device.getId())
         );
     }
 

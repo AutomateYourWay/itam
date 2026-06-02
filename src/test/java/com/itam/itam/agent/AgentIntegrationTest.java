@@ -84,6 +84,8 @@ class AgentIntegrationTest {
         assertThat(enrollResponse.statusCode()).isEqualTo(HttpStatus.OK.value());
         UUID deviceId = UUID.fromString(field(enrollResponse.body(), "device_id"));
         String agentToken = field(enrollResponse.body(), "agent_token");
+        assertThat(field(enrollResponse.body(), "tenant_id"))
+                .isEqualTo(signup.tenant().id().toString());
         assertThat(enrollResponse.body()).contains("\"allow_scripts\":false");
 
         assertThat(enroll(signup.tenant().id(), enrollmentToken).statusCode())
@@ -201,9 +203,8 @@ class AgentIntegrationTest {
                 send(post("/v1/agent-enrollment-tokens", adminToken, "{}")).body(),
                 "raw_token"
         );
-        UUID secondDeviceId = UUID.fromString(
-                field(enroll(signup.tenant().id(), secondEnrollmentToken).body(), "device_id")
-        );
+        UUID secondDeviceId = UUID
+                .fromString(field(enrollWithoutTenant(secondEnrollmentToken).body(), "device_id"));
         HttpResponse<String> crossDeviceResponse = send(
                 post("/agents/" + secondDeviceId + "/heartbeat", agentToken, """
                         {
@@ -250,6 +251,16 @@ class AgentIntegrationTest {
                   "agent_version": "0.1.0"
                 }
                 """.formatted(tenantId, enrollmentToken)));
+    }
+
+    private HttpResponse<String> enrollWithoutTenant(String enrollmentToken) {
+        return send(post("/agents/enroll", null, """
+                {
+                  "enrollment_token": "%s",
+                  "endpoint": "https://api.example.test",
+                  "agent_version": "0.1.0"
+                }
+                """.formatted(enrollmentToken)));
     }
 
     private String inventoryBody(UUID tenantId, UUID deviceId, String serialNumber) {
