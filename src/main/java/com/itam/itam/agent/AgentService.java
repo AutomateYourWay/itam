@@ -9,11 +9,14 @@ import com.itam.itam.agent.dto.AgentEnrollRequest;
 import com.itam.itam.agent.dto.AgentEnrollResponse;
 import com.itam.itam.agent.dto.AgentHeartbeatRequest;
 import com.itam.itam.agent.dto.AgentInventoryRequest;
+import com.itam.itam.agent.dto.AgentLogEntryResponse;
+import com.itam.itam.agent.dto.AgentLogsRequest;
 import com.itam.itam.agent.dto.AgentPolicyDto;
 import com.itam.itam.agent.dto.CommandPayloadDto;
 import com.itam.itam.agent.dto.EnrollmentTokenCreateRequest;
 import com.itam.itam.agent.dto.EnrollmentTokenResponse;
 import com.itam.itam.agent.dto.InventorySnapshotResponse;
+import com.itam.itam.agent.dto.PatchStatusResponse;
 import com.itam.itam.agent.dto.SoftwareInstallationResponse;
 import com.itam.itam.asset.Asset;
 import com.itam.itam.asset.AssetRepository;
@@ -60,9 +63,11 @@ public class AgentService {
     private final AgentLocalUserRepository localUserRepository;
     private final AgentServiceRecordRepository serviceRecordRepository;
     private final AgentSecurityPostureRepository securityPostureRepository;
+    private final AgentPatchStatusRepository patchStatusRepository;
     private final AgentPolicyRepository policyRepository;
     private final AgentCommandRepository commandRepository;
     private final AgentCommandResultRepository commandResultRepository;
+    private final AgentLogRepository logRepository;
     private final AgentAuditEventRepository auditEventRepository;
     private final AuditLogService auditLogService;
     private final AssetRepository assetRepository;
@@ -84,9 +89,11 @@ public class AgentService {
             AgentLocalUserRepository localUserRepository,
             AgentServiceRecordRepository serviceRecordRepository,
             AgentSecurityPostureRepository securityPostureRepository,
+            AgentPatchStatusRepository patchStatusRepository,
             AgentPolicyRepository policyRepository,
             AgentCommandRepository commandRepository,
             AgentCommandResultRepository commandResultRepository,
+            AgentLogRepository logRepository,
             AgentAuditEventRepository auditEventRepository,
             AuditLogService auditLogService,
             AssetRepository assetRepository,
@@ -107,9 +114,11 @@ public class AgentService {
         this.localUserRepository = localUserRepository;
         this.serviceRecordRepository = serviceRecordRepository;
         this.securityPostureRepository = securityPostureRepository;
+        this.patchStatusRepository = patchStatusRepository;
         this.policyRepository = policyRepository;
         this.commandRepository = commandRepository;
         this.commandResultRepository = commandResultRepository;
+        this.logRepository = logRepository;
         this.auditEventRepository = auditEventRepository;
         this.auditLogService = auditLogService;
         this.assetRepository = assetRepository;
@@ -268,6 +277,7 @@ public class AgentService {
         );
         clearLatestNormalized(principal.tenantId(), deviceId);
         saveNormalizedInventory(principal.tenantId(), deviceId, snapshot.getId(), request);
+        savePatchStatus(principal.tenantId(), deviceId, snapshot.getId(), request, collectedAt);
 
         AgentInventoryRequest.InventoryDevice inventoryDevice = request.device();
         AgentInventoryRequest.InventoryHardware hardware = request.hardware();
@@ -376,6 +386,11 @@ public class AgentService {
             AgentPrincipal principal
     ) {
         requireAgentDevice(principal.tenantId(), deviceId);
+        Instant cursorCreatedAt = cursor == null
+                ? null
+                : commandRepository
+                        .findByTenantIdAndDeviceIdAndId(principal.tenantId(), deviceId, cursor)
+                        .map(AgentCommand::getCreatedAt).orElse(null);
         List<AgentCommand> commands = commandRepository
                 .findAllByTenantIdAndDeviceIdAndStatusInOrderByCreatedAtAsc(
                         principal.tenantId(),
@@ -383,10 +398,8 @@ public class AgentService {
                         List.of(AgentCommandStatus.PENDING, AgentCommandStatus.DELIVERED)
                 ).stream()
                 .filter(
-                        command -> cursor == null || command.getCreatedAt().isAfter(
-                                requireCommand(principal.tenantId(), deviceId, cursor)
-                                        .getCreatedAt()
-                        )
+                        command -> cursorCreatedAt == null
+                                || command.getCreatedAt().isAfter(cursorCreatedAt)
                 ).toList();
         Instant now = Instant.now(clock);
         commands.forEach(command -> command.markDelivered(now));
@@ -420,6 +433,31 @@ public class AgentService {
         );
         commandResultRepository.save(result);
         command.markFinished(request.success(), Instant.now(clock));
+    }
+
+    @Transactional
+    public void uploadLogs(UUID deviceId, AgentLogsRequest request, AgentPrincipal principal) {
+        requireAgentDevice(principal.tenantId(), deviceId);
+        List<AgentLogEntry> entries = request.logs().stream()
+                .map(
+                        log -> new AgentLogEntry(
+                                principal.tenantId(),
+                                deviceId,
+                                log.level().toUpperCase(java.util.Locale.ROOT),
+                                truncate(log.message(), 4000),
+                                truncate(log.context(), 8000),
+                                log.occurredAt()
+                        )
+                ).toList();
+        logRepository.saveAll(entries);
+    }
+
+    public List<AgentLogEntryResponse> listLogs(UUID deviceId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        requireAdminDevice(tenantId, deviceId);
+        return logRepository
+                .findTop100ByTenantIdAndDeviceIdOrderByOccurredAtDesc(tenantId, deviceId).stream()
+                .map(AgentLogEntryResponse::from).toList();
     }
 
     @Transactional
@@ -496,6 +534,11 @@ public class AgentService {
         requireAdminDevice(tenantId, deviceId);
         return softwareRepository.findAllByTenantIdAndDeviceIdOrderByNameAsc(tenantId, deviceId)
                 .stream().map(SoftwareInstallationResponse::from).toList();
+    }
+
+    public List<PatchStatusResponse> listPatchStatus() {
+        return patchStatusRepository.findAllByOrderByLastUpdatedDesc().stream()
+                .map(PatchStatusResponse::from).toList();
     }
 
     private AgentPolicyDto effectivePolicy(UUID tenantId, UUID deviceId) {
@@ -684,6 +727,57 @@ public class AgentService {
                     )
             );
         }
+    }
+
+    private void savePatchStatus(
+            UUID tenantId,
+            UUID deviceId,
+            UUID snapshotId,
+            AgentInventoryRequest request,
+            Instant collectedAt
+    ) {
+        AgentInventoryRequest.PatchStatus patch = request.patchStatus();
+        String osUpdatesStatus = request.security() == null
+                ? null
+                : postureStatus(request.security().osUpdates());
+        Integer availableUpdates = patch == null
+                ? null
+                : patch.availableUpdates() == null
+                        ? patch.availableUpdatesCount()
+                        : patch.availableUpdates();
+        String complianceStatus = complianceStatus(osUpdatesStatus, availableUpdates);
+        AgentPatchStatus status = patchStatusRepository.findByDeviceId(deviceId)
+                .orElseGet(() -> new AgentPatchStatus(tenantId, deviceId));
+        status.update(
+                snapshotId,
+                patch == null || patch.osVersion() == null
+                        ? request.device() == null || request.device().os() == null
+                                ? null
+                                : request.device().os().version()
+                        : patch.osVersion(),
+                patch == null ? null : patch.buildNumber(),
+                patch == null ? null : patch.securityPatchVersion(),
+                patch == null ? null : patch.lastOsUpdateDate(),
+                availableUpdates,
+                complianceStatus,
+                patch == null || patch.lastUpdated() == null ? collectedAt : patch.lastUpdated()
+        );
+        patchStatusRepository.save(status);
+    }
+
+    private String complianceStatus(String osUpdatesStatus, Integer availableUpdates) {
+        if (availableUpdates != null && availableUpdates > 0) {
+            return "UPDATES_AVAILABLE";
+        }
+        if ("enabled".equalsIgnoreCase(osUpdatesStatus)
+                || "up_to_date".equalsIgnoreCase(osUpdatesStatus)) {
+            return "UP_TO_DATE";
+        }
+        if ("not_enabled".equalsIgnoreCase(osUpdatesStatus)
+                || "outdated".equalsIgnoreCase(osUpdatesStatus)) {
+            return "OUTDATED";
+        }
+        return "UNKNOWN";
     }
 
     private java.util.Optional<Vendor> resolveVendor(

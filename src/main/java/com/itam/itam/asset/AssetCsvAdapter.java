@@ -106,7 +106,10 @@ public class AssetCsvAdapter implements CsvModelAdapter<AssetRequest> {
                 decimal(rawValues, "purchasePrice", errors),
                 decimal(rawValues, "salvageValue", errors),
                 date(rawValues, "purchasedOn", errors),
-                uuid(rawValues, "vendorId", errors)
+                null,
+                null,
+                uuid(rawValues, "vendorId", errors),
+                List.of()
         );
     }
 
@@ -135,6 +138,8 @@ public class AssetCsvAdapter implements CsvModelAdapter<AssetRequest> {
                     request.purchasePrice(),
                     request.salvageValue(),
                     request.purchasedOn(),
+                    request.warrantyStartDate(),
+                    request.warrantyEndDate(),
                     request.vendorId()
             );
             batch.add(asset);
@@ -169,7 +174,10 @@ public class AssetCsvAdapter implements CsvModelAdapter<AssetRequest> {
                         asset.getPurchasePrice(),
                         asset.getSalvageValue(),
                         asset.getPurchasedOn(),
-                        asset.getVendorId()
+                        asset.getWarrantyStartDate(),
+                        asset.getWarrantyEndDate(),
+                        asset.getVendorId(),
+                        List.of()
                 );
                 printer.printRecord(
                         selectedFields.stream().map(field -> field.exporter().apply(row)).toList()
@@ -328,7 +336,12 @@ public class AssetCsvAdapter implements CsvModelAdapter<AssetRequest> {
             return null;
         }
         try {
-            return AssetStatus.valueOf(value.trim().toUpperCase(Locale.ROOT));
+            final AssetStatus status = AssetStatus.valueOf(value.trim().toUpperCase(Locale.ROOT));
+            if (status != AssetStatus.AVAILABLE && status != AssetStatus.MAINTENANCE
+                    && status != AssetStatus.RETIRED) {
+                errors.add("status", "status", "Must be one of AVAILABLE, MAINTENANCE, RETIRED");
+            }
+            return status;
         } catch (IllegalArgumentException ex) {
             errors.add("status", "status", "Must be one of AVAILABLE, MAINTENANCE, RETIRED");
             return null;

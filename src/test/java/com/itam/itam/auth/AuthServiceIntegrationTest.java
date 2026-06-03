@@ -5,17 +5,24 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.itam.itam.auth.dto.SignInRequest;
 import com.itam.itam.auth.dto.SignInResponse;
+import com.itam.itam.auth.dto.MfaCodeRequest;
+import com.itam.itam.auth.dto.MfaSetupResponse;
 import com.itam.itam.common.tenant.TenantContext;
+import com.itam.itam.tenant.Tenant;
+import com.itam.itam.tenant.TenantRepository;
 import com.itam.itam.tenant.TenantService;
 import com.itam.itam.tenant.dto.TenantSignupRequest;
 import com.itam.itam.tenant.dto.TenantSignupResponse;
 import com.itam.itam.user.dto.UserResponse;
+import java.nio.ByteBuffer;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +39,13 @@ class AuthServiceIntegrationTest {
     private TenantService tenantService;
 
     @Autowired
+    private TenantRepository tenantRepository;
+
+    @Autowired
     private AuthService authService;
+
+    @Autowired
+    private MfaService mfaService;
 
     @Autowired
     private JwtService jwtService;
@@ -82,6 +95,32 @@ class AuthServiceIntegrationTest {
                         )
                 )
         ).isInstanceOf(AuthenticationFailedException.class).hasMessage("Invalid email or password");
+    }
+
+    @Test
+    void signIn_whenMfaIsEnabled_acceptsAuthenticatorCode() {
+        final TenantSignupResponse signup = signupTenantAdmin();
+        final AuthenticatedUser authenticatedUser = new AuthenticatedUser(
+                signup.user().id(),
+                signup.tenant().id(),
+                signup.user().email(),
+                signup.user().role()
+        );
+        final Tenant tenant = tenantRepository.findById(signup.tenant().id()).orElseThrow();
+        TenantContext.setTenant(tenant);
+        final MfaSetupResponse setup = mfaService.setup(authenticatedUser);
+        mfaService.verify(authenticatedUser, new MfaCodeRequest(currentTotp(setup.secret())));
+
+        final SignInResponse response = authService.signIn(
+                new SignInRequest(
+                        signup.tenant().subdomain(),
+                        "owner-auth@example.test",
+                        "correct-horse-battery-staple",
+                        formatCode(currentTotp(setup.secret()))
+                )
+        );
+
+        assertThat(response.accessToken()).isNotBlank();
     }
 
     @Test
@@ -222,6 +261,46 @@ class AuthServiceIntegrationTest {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(signInBody(signup))).build();
         return send(request);
+    }
+
+    private String currentTotp(final String secret) {
+        final long counter = java.time.Instant.now().getEpochSecond() / 30L;
+        try {
+            final byte[] key = base32Decode(secret);
+            final byte[] counterBytes = ByteBuffer.allocate(Long.BYTES).putLong(counter).array();
+            final Mac mac = Mac.getInstance("HmacSHA1");
+            mac.init(new SecretKeySpec(key, "HmacSHA1"));
+            final byte[] hash = mac.doFinal(counterBytes);
+            final int offset = hash[hash.length - 1] & 0x0F;
+            final int binary = ((hash[offset] & 0x7F) << 24) | ((hash[offset + 1] & 0xFF) << 16)
+                    | ((hash[offset + 2] & 0xFF) << 8) | (hash[offset + 3] & 0xFF);
+            return String.format("%06d", binary % 1_000_000);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Unable to generate MFA test code", ex);
+        }
+    }
+
+    private String formatCode(final String code) {
+        return code.substring(0, 3) + " " + code.substring(3);
+    }
+
+    private byte[] base32Decode(final String value) {
+        int buffer = 0;
+        int bitsLeft = 0;
+        final java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        for (final char character : value.toUpperCase(java.util.Locale.ROOT).toCharArray()) {
+            final int index = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(character);
+            if (index < 0) {
+                continue;
+            }
+            buffer = (buffer << 5) | index;
+            bitsLeft += 5;
+            if (bitsLeft >= 8) {
+                output.write((buffer >> (bitsLeft - 8)) & 0xFF);
+                bitsLeft -= 8;
+            }
+        }
+        return output.toByteArray();
     }
 
     private String signInBody(final TenantSignupResponse signup) {

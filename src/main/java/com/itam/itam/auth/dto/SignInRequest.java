@@ -11,5 +11,12 @@ public record SignInRequest(
 
         @Email(message = "Email must be valid") @NotBlank(message = "Email is required") String email,
 
-        @NotBlank(message = "Password is required") String password
-) {}
+        @NotBlank(message = "Password is required") String password,
+
+        @Size(max = 16) String mfaCode
+) {
+
+    public SignInRequest(String subdomain, String email, String password) {
+        this(subdomain, email, password, null);
+    }
+}

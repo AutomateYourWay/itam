@@ -9,5 +9,7 @@ public interface AgentDeviceRepository extends JpaRepository<AgentDevice, UUID> 
 
     List<AgentDevice> findAllByTenantIdOrderByLastSeenAtDesc(UUID tenantId);
 
+    List<AgentDevice> findAllByOrderByLastSeenAtDesc();
+
     Optional<AgentDevice> findByTenantIdAndId(UUID tenantId, UUID id);
 }

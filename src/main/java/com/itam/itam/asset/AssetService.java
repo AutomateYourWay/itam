@@ -3,6 +3,7 @@ package com.itam.itam.asset;
 import com.itam.itam.auth.AuthenticatedUser;
 import com.itam.itam.asset.dto.AssetCheckinRequest;
 import com.itam.itam.asset.dto.AssetCheckoutRequest;
+import com.itam.itam.asset.dto.AssetBulkRequest;
 import com.itam.itam.asset.dto.AssetRequest;
 import com.itam.itam.asset.dto.AssetResponse;
 import java.util.List;
@@ -31,4 +32,7 @@ public interface AssetService {
 
     /** Checks in a checked-out asset and returns it to available inventory. */
     AssetResponse checkin(UUID id, AssetCheckinRequest request);
+
+    /** Applies a bulk operation to many assets. */
+    List<AssetResponse> bulk(AssetBulkRequest request);
 }

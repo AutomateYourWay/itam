@@ -47,6 +47,7 @@ public class SecurityConfig {
     private static final String VIEW_SOFTWARE_INVENTORY = "PERMISSION_VIEW_SOFTWARE_INVENTORY";
     private static final String MANAGE_LICENSES = "PERMISSION_MANAGE_LICENSES";
     private static final String MANAGE_VENDORS = "PERMISSION_MANAGE_VENDORS";
+    private static final String MANAGE_TAGS = "PERMISSION_MANAGE_TAGS";
     private static final String MANAGE_LOCATIONS = "PERMISSION_MANAGE_LOCATIONS";
     private static final String MANAGE_RESERVATIONS = "PERMISSION_MANAGE_RESERVATIONS";
     private static final String MANAGE_TENANT = "PERMISSION_MANAGE_TENANT";
@@ -106,8 +107,21 @@ public class SecurityConfig {
                                 .hasAuthority(VIEW_AUDIT_LOGS)
                                 .requestMatchers(HttpMethod.GET, "/v1/assets/*/audit-logs")
                                 .hasAuthority(VIEW_AUDIT_LOGS)
+                                .requestMatchers(HttpMethod.GET, "/v1/dashboard")
+                                .hasAnyAuthority(VIEW_ASSETS, VIEW_AGENTS, VIEW_AUDIT_LOGS)
+                                .requestMatchers("/v1/mfa/**").authenticated()
+                                .requestMatchers(HttpMethod.GET, "/v1/notifications/**")
+                                .authenticated()
+                                .requestMatchers(HttpMethod.POST, "/v1/notifications/read")
+                                .authenticated().requestMatchers(HttpMethod.GET, "/v1/tags/**")
+                                .hasAnyAuthority(VIEW_ASSETS, EDIT_ASSETS, MANAGE_VENDORS)
+                                .requestMatchers("/v1/tags/**").hasAuthority(MANAGE_TAGS)
+                                .requestMatchers(HttpMethod.GET, "/v1/reports/warranties")
+                                .hasAuthority(VIEW_ASSETS)
                                 .requestMatchers(HttpMethod.GET, "/v1/assets/**")
                                 .hasAnyAuthority(VIEW_ASSETS, VIEW_ASSIGNED_ASSETS)
+                                .requestMatchers(HttpMethod.DELETE, "/v1/assets/*/tags/*")
+                                .hasAuthority(EDIT_ASSETS)
                                 .requestMatchers(HttpMethod.DELETE, "/v1/assets/**")
                                 .hasAuthority(DELETE_ASSETS)
                                 .requestMatchers(
@@ -115,6 +129,8 @@ public class SecurityConfig {
                                         "/v1/assets/*/checkout",
                                         "/v1/assets/*/checkin"
                                 ).hasAuthority(EDIT_ASSETS)
+                                .requestMatchers(HttpMethod.POST, "/v1/assets/*/tags")
+                                .hasAuthority(EDIT_ASSETS)
                                 .requestMatchers(HttpMethod.POST, "/v1/assets/*/reservations")
                                 .hasAnyAuthority(EDIT_ASSETS, MANAGE_RESERVATIONS)
                                 .requestMatchers(
@@ -134,6 +150,10 @@ public class SecurityConfig {
                                 .requestMatchers(HttpMethod.POST, "/v1/agent-enrollment-tokens/**")
                                 .hasAuthority(MANAGE_AGENTS)
                                 .requestMatchers(HttpMethod.GET, "/v1/agent-devices/**")
+                                .hasAnyAuthority(VIEW_AGENTS, MANAGE_AGENTS)
+                                .requestMatchers(HttpMethod.GET, "/v1/agents/offline")
+                                .hasAnyAuthority(VIEW_AGENTS, MANAGE_AGENTS)
+                                .requestMatchers(HttpMethod.GET, "/v1/patch-status")
                                 .hasAnyAuthority(VIEW_AGENTS, MANAGE_AGENTS)
                                 .requestMatchers(HttpMethod.POST, "/v1/agent-devices/*/commands")
                                 .hasAuthority(RUN_AGENT_COMMANDS)

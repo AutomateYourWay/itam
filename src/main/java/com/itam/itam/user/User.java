@@ -67,6 +67,14 @@ public class User extends TenantScopedEntity {
 
     private String description;
 
+    private boolean mfaEnabled;
+
+    @Column(columnDefinition = "TEXT")
+    private String mfaSecret;
+
+    @Column(columnDefinition = "TEXT")
+    private String recoveryCodes;
+
     protected User() {
     }
 
@@ -181,6 +189,34 @@ public class User extends TenantScopedEntity {
 
     public String getDescription() {
         return description;
+    }
+
+    public boolean isMfaEnabled() {
+        return mfaEnabled;
+    }
+
+    public String getMfaSecret() {
+        return mfaSecret;
+    }
+
+    public String getRecoveryCodes() {
+        return recoveryCodes;
+    }
+
+    public void enableMfa(String secret, String recoveryCodes) {
+        this.mfaEnabled = true;
+        this.mfaSecret = secret;
+        this.recoveryCodes = recoveryCodes;
+    }
+
+    public void stageMfaSecret(String secret) {
+        this.mfaSecret = secret;
+    }
+
+    public void disableMfa() {
+        this.mfaEnabled = false;
+        this.mfaSecret = null;
+        this.recoveryCodes = null;
     }
 
     /** Applies editable user profile, organizational, and credential fields. */

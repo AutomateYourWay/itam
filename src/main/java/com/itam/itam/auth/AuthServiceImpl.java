@@ -32,19 +32,22 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuditLogService auditLogService;
+    private final MfaService mfaService;
 
     public AuthServiceImpl(
             final TenantRepository tenantRepository,
             final UserRepository userRepository,
             final PasswordEncoder passwordEncoder,
             final JwtService jwtService,
-            final AuditLogService auditLogService
+            final AuditLogService auditLogService,
+            final MfaService mfaService
     ) {
         this.tenantRepository = tenantRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.auditLogService = auditLogService;
+        this.mfaService = mfaService;
     }
 
     @Override
@@ -61,6 +64,7 @@ public class AuthServiceImpl implements AuthService {
             final User user = userRepository.findByEmailIgnoreCase(request.email())
                     .orElseThrow(() -> new AuthenticationFailedException(INVALID_CREDENTIALS));
             ensureCanSignIn(user, request.password());
+            ensureMfaSatisfied(user, request.mfaCode());
             final TokenIssue tokenIssue = jwtService.issueAccessToken(user);
             auditLogService.logUser(
                     tenant.getId(),
@@ -108,6 +112,18 @@ public class AuthServiceImpl implements AuthService {
         final boolean invalidPassword = !passwordEncoder.matches(password, user.getPasswordHash());
         if (invalidPassword || user.getStatus() != UserStatus.ACTIVE) {
             throw new AuthenticationFailedException(INVALID_CREDENTIALS);
+        }
+    }
+
+    private void ensureMfaSatisfied(final User user, final String code) {
+        if (!user.isMfaEnabled()) {
+            return;
+        }
+        if (code == null || code.isBlank()) {
+            throw new AuthenticationFailedException("MFA code is required");
+        }
+        if (!mfaService.verifyCode(user, code)) {
+            throw new AuthenticationFailedException("Invalid MFA code");
         }
     }
 }

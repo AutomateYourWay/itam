@@ -3,6 +3,7 @@ package com.itam.itam.asset;
 import com.itam.itam.auth.AuthenticatedUser;
 import com.itam.itam.asset.dto.AssetCheckinRequest;
 import com.itam.itam.asset.dto.AssetCheckoutRequest;
+import com.itam.itam.asset.dto.AssetBulkRequest;
 import com.itam.itam.asset.dto.AssetRequest;
 import com.itam.itam.asset.dto.AssetResponse;
 import com.itam.itam.common.response.ApiResponse;
@@ -63,6 +64,12 @@ public class AssetController {
         final AssetResponse response = assetService.create(request);
         return ResponseEntity.created(URI.create("/api/v1/assets/" + response.id()))
                 .body(ApiResponse.success(response));
+    }
+
+    @PostMapping("/bulk")
+    @Operation(summary = "Bulk update assets")
+    public ApiResponse<List<AssetResponse>> bulk(@RequestBody final AssetBulkRequest request) {
+        return ApiResponse.success(assetService.bulk(request));
     }
 
     /** Replaces editable asset fields within the current tenant scope. */

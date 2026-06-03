@@ -3,10 +3,12 @@ package com.itam.itam.agent;
 import com.itam.itam.agent.dto.AdminCreateCommandRequest;
 import com.itam.itam.agent.dto.AgentCommandEnvelope;
 import com.itam.itam.agent.dto.AgentDeviceResponse;
+import com.itam.itam.agent.dto.AgentLogEntryResponse;
 import com.itam.itam.agent.dto.AgentPolicyDto;
 import com.itam.itam.agent.dto.EnrollmentTokenCreateRequest;
 import com.itam.itam.agent.dto.EnrollmentTokenResponse;
 import com.itam.itam.agent.dto.InventorySnapshotResponse;
+import com.itam.itam.agent.dto.PatchStatusResponse;
 import com.itam.itam.agent.dto.SoftwareInstallationResponse;
 import com.itam.itam.auth.AuthenticatedUser;
 import com.itam.itam.common.response.ApiResponse;
@@ -83,6 +85,11 @@ public class AgentAdminController {
         return ApiResponse.success(agentService.listSoftware(deviceId));
     }
 
+    @GetMapping("/patch-status")
+    public ApiResponse<List<PatchStatusResponse>> patchStatus() {
+        return ApiResponse.success(agentService.listPatchStatus());
+    }
+
     @GetMapping("/assets/{assetId}/agent/software")
     public ApiResponse<List<SoftwareInstallationResponse>> assetSoftware(
             @PathVariable UUID assetId
@@ -155,6 +162,11 @@ public class AgentAdminController {
     @GetMapping("/agent-devices/{deviceId}/commands")
     public ApiResponse<List<AgentCommandEnvelope>> listCommands(@PathVariable UUID deviceId) {
         return ApiResponse.success(agentService.listCommands(deviceId));
+    }
+
+    @GetMapping("/agent-devices/{deviceId}/logs")
+    public ApiResponse<List<AgentLogEntryResponse>> listLogs(@PathVariable UUID deviceId) {
+        return ApiResponse.success(agentService.listLogs(deviceId));
     }
 
     @GetMapping("/assets/{assetId}/agent/commands")

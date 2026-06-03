@@ -6,6 +6,7 @@ import com.itam.itam.agent.dto.AgentEnrollRequest;
 import com.itam.itam.agent.dto.AgentEnrollResponse;
 import com.itam.itam.agent.dto.AgentHeartbeatRequest;
 import com.itam.itam.agent.dto.AgentInventoryRequest;
+import com.itam.itam.agent.dto.AgentLogsRequest;
 import com.itam.itam.agent.dto.AgentPolicyDto;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -80,6 +81,16 @@ public class AgentController {
             @AuthenticationPrincipal AgentPrincipal principal
     ) {
         agentService.uploadCommandResult(deviceId, commandId, request, principal);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{deviceId}/logs")
+    public ResponseEntity<Void> logs(
+            @PathVariable UUID deviceId,
+            @Valid @RequestBody AgentLogsRequest request,
+            @AuthenticationPrincipal AgentPrincipal principal
+    ) {
+        agentService.uploadLogs(deviceId, request, principal);
         return ResponseEntity.noContent().build();
     }
 }

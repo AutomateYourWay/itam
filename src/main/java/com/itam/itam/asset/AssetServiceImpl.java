@@ -6,6 +6,7 @@ import com.itam.itam.audit.AuditLogService;
 import com.itam.itam.audit.AuditResourceType;
 import com.itam.itam.asset.dto.AssetCheckinRequest;
 import com.itam.itam.asset.dto.AssetCheckoutRequest;
+import com.itam.itam.asset.dto.AssetBulkRequest;
 import com.itam.itam.asset.dto.AssetRequest;
 import com.itam.itam.asset.dto.AssetResponse;
 import com.itam.itam.common.error.BadRequestException;
@@ -16,6 +17,8 @@ import com.itam.itam.location.LocationRepository;
 import com.itam.itam.reservation.Reservation;
 import com.itam.itam.reservation.ReservationRepository;
 import com.itam.itam.reservation.ReservationStatus;
+import com.itam.itam.tag.Tag;
+import com.itam.itam.tag.TagRepository;
 import com.itam.itam.user.User;
 import com.itam.itam.user.UserRepository;
 import com.itam.itam.user.UserRole;
@@ -25,6 +28,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -42,6 +47,7 @@ public class AssetServiceImpl implements AssetService {
     private final UserRepository userRepository;
     private final LocationRepository locationRepository;
     private final VendorRepository vendorRepository;
+    private final TagRepository tagRepository;
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final Clock clock;
@@ -52,6 +58,7 @@ public class AssetServiceImpl implements AssetService {
             final UserRepository userRepository,
             final LocationRepository locationRepository,
             final VendorRepository vendorRepository,
+            final TagRepository tagRepository,
             final NotificationService notificationService,
             final AuditLogService auditLogService,
             final Clock clock
@@ -61,6 +68,7 @@ public class AssetServiceImpl implements AssetService {
         this.userRepository = userRepository;
         this.locationRepository = locationRepository;
         this.vendorRepository = vendorRepository;
+        this.tagRepository = tagRepository;
         this.notificationService = notificationService;
         this.auditLogService = auditLogService;
         this.clock = clock;
@@ -91,8 +99,10 @@ public class AssetServiceImpl implements AssetService {
         ensureAinAvailable(request.ain(), null);
         ensureLocationExists(request.locationId());
         ensureVendorExists(request.vendorId());
+        final Set<Tag> tags = resolveTags(request.tagIds());
         Asset asset = new Asset(request.name(), request.status());
         apply(asset, request);
+        asset.replaceTags(tags);
         final AssetResponse response = AssetResponse.from(assetRepository.save(asset));
         auditLogService.log(
                 AuditAction.CREATE,
@@ -115,7 +125,9 @@ public class AssetServiceImpl implements AssetService {
         ensureGenericStatusUpdateAllowed(asset, request.status());
         ensureLocationExists(request.locationId());
         ensureVendorExists(request.vendorId());
+        final Set<Tag> tags = resolveTags(request.tagIds());
         apply(asset, request);
+        asset.replaceTags(tags);
         final AssetResponse response = AssetResponse.from(asset);
         auditLogService.log(
                 AuditAction.UPDATE,
@@ -143,6 +155,74 @@ public class AssetServiceImpl implements AssetService {
                 oldValues,
                 null
         );
+    }
+
+    @Override
+    @Transactional
+    public List<AssetResponse> bulk(AssetBulkRequest request) {
+        if (request.assetIds() == null || request.assetIds().isEmpty()) {
+            throw new BadRequestException("assetIds are required");
+        }
+        if (request.assetIds().size() > 1000) {
+            throw new BadRequestException("Bulk operations support at most 1000 assets");
+        }
+        return request.assetIds().stream().map(assetId -> applyBulk(assetId, request)).toList();
+    }
+
+    private AssetResponse applyBulk(UUID assetId, AssetBulkRequest request) {
+        Asset asset = findAsset(assetId);
+        AssetResponse oldValues = AssetResponse.from(asset);
+        switch (request.operation()) {
+            case "UPDATE_STATUS" ->
+                asset.updateStatus(AssetStatus.valueOf(stringPayload(request, "status")));
+            case "UPDATE_LOCATION" -> {
+                UUID locationId = uuidPayload(request, "locationId");
+                ensureLocationExists(locationId);
+                asset.updateLocation(locationId);
+            }
+            case "UPDATE_VENDOR" -> {
+                UUID vendorId = uuidPayload(request, "vendorId");
+                ensureVendorExists(vendorId);
+                asset.updateVendor(vendorId);
+            }
+            case "ADD_TAGS" -> asset.addTags(resolveTags(uuidListPayload(request, "tagIds")));
+            case "REMOVE_TAGS" -> asset.removeTags(resolveTags(uuidListPayload(request, "tagIds")));
+            case "ASSIGN_USER" ->
+                asset.assignTo(ensureUserExists(uuidPayload(request, "userId")).getId());
+            case "DELETE" -> asset.updateStatus(AssetStatus.RETIRED);
+            default ->
+                throw new BadRequestException("Unsupported bulk operation: " + request.operation());
+        }
+        AssetResponse response = AssetResponse.from(asset);
+        auditLogService.log(
+                AuditAction.UPDATE,
+                AuditResourceType.ASSET,
+                response.id(),
+                response.name(),
+                oldValues,
+                response
+        );
+        return response;
+    }
+
+    private String stringPayload(AssetBulkRequest request, String key) {
+        Object value = request.payload() == null ? null : request.payload().get(key);
+        if (value == null || value.toString().isBlank()) {
+            throw new BadRequestException(key + " is required");
+        }
+        return value.toString();
+    }
+
+    private UUID uuidPayload(AssetBulkRequest request, String key) {
+        return UUID.fromString(stringPayload(request, key));
+    }
+
+    private List<UUID> uuidListPayload(AssetBulkRequest request, String key) {
+        Object value = request.payload() == null ? null : request.payload().get(key);
+        if (!(value instanceof List<?> list)) {
+            throw new BadRequestException(key + " is required");
+        }
+        return list.stream().map(item -> UUID.fromString(item.toString())).toList();
     }
 
     /** Checks out an available asset from today until the requested return date. */
@@ -380,7 +460,20 @@ public class AssetServiceImpl implements AssetService {
                 request.purchasePrice(),
                 request.salvageValue(),
                 request.purchasedOn(),
+                request.warrantyStartDate(),
+                request.warrantyEndDate(),
                 request.vendorId()
         );
+    }
+
+    private Set<Tag> resolveTags(List<UUID> tagIds) {
+        if (tagIds == null || tagIds.isEmpty()) {
+            return Set.of();
+        }
+        final List<Tag> tags = tagRepository.findAllByIdIn(tagIds);
+        if (tags.size() != new java.util.HashSet<>(tagIds).size()) {
+            throw new ResourceNotFoundException("One or more tags were not found");
+        }
+        return new LinkedHashSet<>(tags);
     }
 }

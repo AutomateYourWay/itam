@@ -10,7 +10,7 @@ public record AgentInventoryRequest(
         @JsonProperty("tenant_id") UUID tenantId, InventoryAgent agent, InventoryDevice device,
         InventoryHardware hardware, List<InventoryNetworkInterface> network,
         List<InventorySoftware> software, List<InventoryUser> users,
-        List<InventoryService> services, InventorySecurity security,
+        List<InventoryService> services, InventorySecurity security, PatchStatus patchStatus,
         @JsonProperty("collected_at") Instant collectedAt
 ) {
 
@@ -52,4 +52,14 @@ public record AgentInventoryRequest(
     ) {}
 
     public record PostureSignal(String status, String detail) {}
+
+    public record PatchStatus(
+            @JsonProperty("os_version") String osVersion,
+            @JsonProperty("build_number") String buildNumber,
+            @JsonProperty("security_patch_version") String securityPatchVersion,
+            @JsonProperty("last_os_update_date") Instant lastOsUpdateDate,
+            @JsonProperty("available_updates") Integer availableUpdates,
+            @JsonProperty("available_updates_count") Integer availableUpdatesCount,
+            @JsonProperty("last_updated") Instant lastUpdated
+    ) {}
 }

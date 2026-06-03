@@ -4,10 +4,8 @@ import com.itam.itam.asset.Asset;
 import com.itam.itam.reservation.Reservation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
 
 /** Logs lifecycle notifications until a real mail/chat provider is wired in. */
-@Service
 class NoopNotificationService implements NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NoopNotificationService.class);

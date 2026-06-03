@@ -194,6 +194,44 @@ class AgentIntegrationTest {
         assertThat(commandResultRepository.findAll()).singleElement()
                 .satisfies(result -> assertThat(result.getStdout()).isEqualTo("1234567890123456"));
 
+        HttpResponse<String> secondCommandResponse = send(
+                post("/v1/agent-devices/" + deviceId + "/commands", adminToken, """
+                        {
+                          "command": {
+                            "type": "collect_inventory"
+                          }
+                        }
+                        """)
+        );
+        UUID secondCommandId = UUID.fromString(field(secondCommandResponse.body(), "id"));
+        HttpResponse<String> staleCursorPollResponse = send(
+                get("/agents/" + deviceId + "/commands?cursor=" + UUID.randomUUID(), agentToken)
+        );
+        assertThat(staleCursorPollResponse.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(staleCursorPollResponse.body()).contains(secondCommandId.toString());
+
+        HttpResponse<String> logUploadResponse = send(
+                post("/agents/" + deviceId + "/logs", agentToken, """
+                        {
+                          "logs": [
+                            {
+                              "level": "ERROR",
+                              "message": "daemon tick failed",
+                              "context": "stale command cursor",
+                              "occurred_at": "2026-05-25T16:36:00Z"
+                            }
+                          ]
+                        }
+                        """)
+        );
+        assertThat(logUploadResponse.statusCode()).isEqualTo(HttpStatus.NO_CONTENT.value());
+        HttpResponse<String> logsResponse = send(
+                get("/v1/agent-devices/" + deviceId + "/logs", adminToken)
+        );
+        assertThat(logsResponse.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(logsResponse.body()).contains("daemon tick failed");
+        assertThat(logsResponse.body()).contains("stale command cursor");
+
         HttpResponse<String> invalidTokenResponse = send(
                 get("/agents/" + deviceId + "/policy", "not-a-valid-token")
         );
