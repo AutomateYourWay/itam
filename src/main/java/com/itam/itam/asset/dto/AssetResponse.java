@@ -1,5 +1,6 @@
 package com.itam.itam.asset.dto;
 
+import com.itam.itam.agent.AgentDevice;
 import com.itam.itam.asset.Asset;
 import com.itam.itam.asset.AssetStatus;
 import com.itam.itam.asset.AssetType;
@@ -26,6 +27,13 @@ public record AssetResponse(
 
     /** Maps an asset entity into its API response shape. */
     public static AssetResponse from(Asset asset) {
+        return from(asset, null);
+    }
+
+    /**
+     * Maps an asset and its optional enrolled endpoint into the asset API shape.
+     */
+    public static AssetResponse from(Asset asset, AgentDevice device) {
         return new AssetResponse(
                 asset.getId(),
                 asset.getTenantId(),
@@ -39,8 +47,11 @@ public record AssetResponse(
                 asset.getAin(),
                 asset.getAssetType(),
                 asset.getDescription(),
-                asset.getManufacturer(),
-                asset.getBiosSerialNumber(),
+                coalesce(asset.getManufacturer(), device == null ? null : device.getManufacturer()),
+                coalesce(
+                        asset.getBiosSerialNumber(),
+                        device == null ? null : device.getSerialNumber()
+                ),
                 asset.getPurchasePrice(),
                 asset.getSalvageValue(),
                 asset.getPurchasedOn(),
@@ -49,18 +60,40 @@ public record AssetResponse(
                 asset.getWarrantyEndDate(),
                 asset.getWarrantyStatus(),
                 asset.getTags().stream().map(TagResponse::from).toList(),
-                asset.getAgentDeviceId(),
-                asset.getDiscoveredHostname(),
-                asset.getDiscoveredOsName(),
-                asset.getDiscoveredOsVersion(),
-                asset.getDiscoveredArch(),
-                asset.getHardwareModel(),
-                asset.getDiskEncryptionStatus(),
-                asset.getFirewallStatus(),
-                asset.getAgentLastSeenAt(),
-                asset.getAgentLastInventoryAt(),
+                coalesce(asset.getAgentDeviceId(), device == null ? null : device.getId()),
+                coalesce(
+                        asset.getDiscoveredHostname(),
+                        device == null ? null : device.getHostname()
+                ),
+                coalesce(asset.getDiscoveredOsName(), device == null ? null : device.getOsName()),
+                coalesce(
+                        asset.getDiscoveredOsVersion(),
+                        device == null ? null : device.getOsVersion()
+                ),
+                coalesce(asset.getDiscoveredArch(), device == null ? null : device.getArch()),
+                coalesce(asset.getHardwareModel(), device == null ? null : device.getModel()),
+                coalesce(
+                        asset.getDiskEncryptionStatus(),
+                        device == null ? null : device.getDiskEncryptionStatus()
+                ),
+                coalesce(
+                        asset.getFirewallStatus(),
+                        device == null ? null : device.getFirewallStatus()
+                ),
+                coalesce(
+                        asset.getAgentLastSeenAt(),
+                        device == null ? null : device.getLastSeenAt()
+                ),
+                coalesce(
+                        asset.getAgentLastInventoryAt(),
+                        device == null ? null : device.getLastInventoryAt()
+                ),
                 asset.getCreatedAt(),
                 asset.getUpdatedAt()
         );
+    }
+
+    private static <T> T coalesce(T primary, T fallback) {
+        return primary == null ? fallback : primary;
     }
 }

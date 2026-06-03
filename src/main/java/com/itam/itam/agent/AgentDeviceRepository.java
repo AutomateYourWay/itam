@@ -12,4 +12,8 @@ public interface AgentDeviceRepository extends JpaRepository<AgentDevice, UUID> 
     List<AgentDevice> findAllByOrderByLastSeenAtDesc();
 
     Optional<AgentDevice> findByTenantIdAndId(UUID tenantId, UUID id);
+
+    Optional<AgentDevice> findByTenantIdAndAssetId(UUID tenantId, UUID assetId);
+
+    List<AgentDevice> findAllByTenantIdAndAssetIdIn(UUID tenantId, List<UUID> assetIds);
 }

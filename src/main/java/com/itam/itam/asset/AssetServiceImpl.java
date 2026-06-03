@@ -1,5 +1,7 @@
 package com.itam.itam.asset;
 
+import com.itam.itam.agent.AgentDevice;
+import com.itam.itam.agent.AgentDeviceRepository;
 import com.itam.itam.auth.AuthenticatedUser;
 import com.itam.itam.audit.AuditAction;
 import com.itam.itam.audit.AuditLogService;
@@ -13,6 +15,7 @@ import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ConflictException;
 import com.itam.itam.common.error.ResourceNotFoundException;
 import com.itam.itam.common.notification.NotificationService;
+import com.itam.itam.common.tenant.TenantContext;
 import com.itam.itam.location.LocationRepository;
 import com.itam.itam.reservation.Reservation;
 import com.itam.itam.reservation.ReservationRepository;
@@ -29,6 +32,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
@@ -43,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AssetServiceImpl implements AssetService {
 
     private final AssetRepository assetRepository;
+    private final AgentDeviceRepository agentDeviceRepository;
     private final ReservationRepository reservationRepository;
     private final UserRepository userRepository;
     private final LocationRepository locationRepository;
@@ -54,6 +59,7 @@ public class AssetServiceImpl implements AssetService {
 
     public AssetServiceImpl(
             final AssetRepository assetRepository,
+            final AgentDeviceRepository agentDeviceRepository,
             final ReservationRepository reservationRepository,
             final UserRepository userRepository,
             final LocationRepository locationRepository,
@@ -64,6 +70,7 @@ public class AssetServiceImpl implements AssetService {
             final Clock clock
     ) {
         this.assetRepository = assetRepository;
+        this.agentDeviceRepository = agentDeviceRepository;
         this.reservationRepository = reservationRepository;
         this.userRepository = userRepository;
         this.locationRepository = locationRepository;
@@ -80,7 +87,8 @@ public class AssetServiceImpl implements AssetService {
         final List<Asset> assets = authenticatedUser.role() == UserRole.EMPLOYEE
                 ? assetRepository.findAllByCheckedOutToIdOrderByNameAsc(authenticatedUser.userId())
                 : assetRepository.findAllByOrderByNameAsc();
-        return assets.stream().map(AssetResponse::from).toList();
+        final Map<UUID, AgentDevice> devicesByAssetId = devicesByAssetId(assets);
+        return assets.stream().map(asset -> responseFrom(asset, devicesByAssetId)).toList();
     }
 
     /** Returns an asset from the current tenant or fails when it does not exist. */
@@ -88,7 +96,7 @@ public class AssetServiceImpl implements AssetService {
     public AssetResponse get(final UUID id, final AuthenticatedUser authenticatedUser) {
         final Asset asset = findAsset(id);
         ensureCanViewAsset(asset, authenticatedUser);
-        return AssetResponse.from(asset);
+        return responseFrom(asset);
     }
 
     /** Creates an asset for the current tenant. */
@@ -103,7 +111,7 @@ public class AssetServiceImpl implements AssetService {
         Asset asset = new Asset(request.name(), request.status());
         apply(asset, request);
         asset.replaceTags(tags);
-        final AssetResponse response = AssetResponse.from(assetRepository.save(asset));
+        final AssetResponse response = responseFrom(assetRepository.save(asset));
         auditLogService.log(
                 AuditAction.CREATE,
                 AuditResourceType.ASSET,
@@ -120,7 +128,7 @@ public class AssetServiceImpl implements AssetService {
     @Transactional
     public AssetResponse update(UUID id, AssetRequest request) {
         Asset asset = findAsset(id);
-        final AssetResponse oldValues = AssetResponse.from(asset);
+        final AssetResponse oldValues = responseFrom(asset);
         ensureAinAvailable(request.ain(), id);
         ensureGenericStatusUpdateAllowed(asset, request.status());
         ensureLocationExists(request.locationId());
@@ -128,7 +136,7 @@ public class AssetServiceImpl implements AssetService {
         final Set<Tag> tags = resolveTags(request.tagIds());
         apply(asset, request);
         asset.replaceTags(tags);
-        final AssetResponse response = AssetResponse.from(asset);
+        final AssetResponse response = responseFrom(asset);
         auditLogService.log(
                 AuditAction.UPDATE,
                 AuditResourceType.ASSET,
@@ -145,7 +153,7 @@ public class AssetServiceImpl implements AssetService {
     @Transactional
     public void delete(UUID id) {
         final Asset asset = findAsset(id);
-        final AssetResponse oldValues = AssetResponse.from(asset);
+        final AssetResponse oldValues = responseFrom(asset);
         assetRepository.delete(asset);
         auditLogService.log(
                 AuditAction.DELETE,
@@ -171,7 +179,7 @@ public class AssetServiceImpl implements AssetService {
 
     private AssetResponse applyBulk(UUID assetId, AssetBulkRequest request) {
         Asset asset = findAsset(assetId);
-        AssetResponse oldValues = AssetResponse.from(asset);
+        AssetResponse oldValues = responseFrom(asset);
         switch (request.operation()) {
             case "UPDATE_STATUS" ->
                 asset.updateStatus(AssetStatus.valueOf(stringPayload(request, "status")));
@@ -193,7 +201,7 @@ public class AssetServiceImpl implements AssetService {
             default ->
                 throw new BadRequestException("Unsupported bulk operation: " + request.operation());
         }
-        AssetResponse response = AssetResponse.from(asset);
+        AssetResponse response = responseFrom(asset);
         auditLogService.log(
                 AuditAction.UPDATE,
                 AuditResourceType.ASSET,
@@ -230,7 +238,7 @@ public class AssetServiceImpl implements AssetService {
     @Transactional
     public AssetResponse checkout(UUID id, AssetCheckoutRequest request) {
         Asset asset = findAsset(id);
-        final AssetResponse oldValues = AssetResponse.from(asset);
+        final AssetResponse oldValues = responseFrom(asset);
         Instant now = Instant.now(clock);
         ensureUserExists(request.checkedOutToId());
         ensureLocationExists(request.locationId());
@@ -253,7 +261,7 @@ public class AssetServiceImpl implements AssetService {
         if (reservation != null) {
             reservation.fulfill();
         }
-        final AssetResponse response = AssetResponse.from(asset);
+        final AssetResponse response = responseFrom(asset);
         auditLogService.log(
                 AuditAction.CHECKOUT,
                 AuditResourceType.ASSET,
@@ -276,7 +284,7 @@ public class AssetServiceImpl implements AssetService {
     @Transactional
     public AssetResponse checkin(UUID id, AssetCheckinRequest request) {
         Asset asset = findAsset(id);
-        final AssetResponse oldValues = AssetResponse.from(asset);
+        final AssetResponse oldValues = responseFrom(asset);
         if (asset.getStatus() != AssetStatus.CHECKED_OUT) {
             throw new ConflictException(
                     "Asset cannot be checked in from status " + asset.getStatus()
@@ -301,7 +309,7 @@ public class AssetServiceImpl implements AssetService {
         if (condition == CheckoutCondition.DAMAGED) {
             notificationService.assetReturnedDamaged(asset);
         }
-        final AssetResponse response = AssetResponse.from(asset);
+        final AssetResponse response = responseFrom(asset);
         auditLogService.log(
                 AuditAction.CHECKIN,
                 AuditResourceType.ASSET,
@@ -317,6 +325,31 @@ public class AssetServiceImpl implements AssetService {
     private Asset findAsset(UUID id) {
         return assetRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + id));
+    }
+
+    private AssetResponse responseFrom(Asset asset) {
+        return AssetResponse.from(
+                asset,
+                agentDeviceRepository
+                        .findByTenantIdAndAssetId(TenantContext.requireTenantId(), asset.getId())
+                        .orElse(null)
+        );
+    }
+
+    private AssetResponse responseFrom(Asset asset, Map<UUID, AgentDevice> devicesByAssetId) {
+        return AssetResponse.from(asset, devicesByAssetId.get(asset.getId()));
+    }
+
+    private Map<UUID, AgentDevice> devicesByAssetId(List<Asset> assets) {
+        final List<UUID> assetIds = assets.stream().map(Asset::getId).toList();
+        if (assetIds.isEmpty()) {
+            return Map.of();
+        }
+        return agentDeviceRepository
+                .findAllByTenantIdAndAssetIdIn(TenantContext.requireTenantId(), assetIds).stream()
+                .collect(
+                        java.util.stream.Collectors.toMap(AgentDevice::getAssetId, device -> device)
+                );
     }
 
     private void ensureCanViewAsset(final Asset asset, final AuthenticatedUser authenticatedUser) {

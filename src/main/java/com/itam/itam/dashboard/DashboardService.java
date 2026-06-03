@@ -17,6 +17,8 @@ import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardService {
 
     private static final Duration OFFLINE_THRESHOLD = Duration.ofDays(3);
+    private static final String PATCH_STATUS_UP_TO_DATE = "UP_TO_DATE";
 
     private final AssetRepository assetRepository;
     private final AgentDeviceRepository agentDeviceRepository;
@@ -35,12 +38,12 @@ public class DashboardService {
     private final Clock clock;
 
     public DashboardService(
-            AssetRepository assetRepository,
-            AgentDeviceRepository agentDeviceRepository,
-            AgentPatchStatusRepository patchStatusRepository,
-            SoftwareLicenseEntitlementRepository entitlementRepository,
-            AuditLogRepository auditLogRepository,
-            Clock clock
+            final AssetRepository assetRepository,
+            final AgentDeviceRepository agentDeviceRepository,
+            final AgentPatchStatusRepository patchStatusRepository,
+            final SoftwareLicenseEntitlementRepository entitlementRepository,
+            final AuditLogRepository auditLogRepository,
+            final Clock clock
     ) {
         this.assetRepository = assetRepository;
         this.agentDeviceRepository = agentDeviceRepository;
@@ -51,10 +54,11 @@ public class DashboardService {
     }
 
     public DashboardResponse get() {
-        List<Asset> assets = assetRepository.findAllByOrderByNameAsc();
-        List<AgentDevice> devices = agentDeviceRepository.findAllByOrderByLastSeenAtDesc();
-        List<SoftwareLicenseEntitlement> entitlements = entitlementRepository.findAll();
-        LocalDate today = LocalDate.now(clock);
+        final List<Asset> assets = assetRepository.findAllByOrderByNameAsc();
+        final List<AgentDevice> devices = agentDeviceRepository.findAllByOrderByLastSeenAtDesc();
+        final List<SoftwareLicenseEntitlement> entitlements = entitlementRepository.findAll();
+        final LocalDate today = LocalDate.now(clock);
+
         return new DashboardResponse(
                 assetMetrics(assets),
                 agentMetrics(devices),
@@ -65,9 +69,14 @@ public class DashboardService {
         );
     }
 
-    private Map<String, Long> assetMetrics(List<Asset> assets) {
-        EnumMap<AssetStatus, Long> counts = new EnumMap<>(AssetStatus.class);
-        assets.forEach(asset -> counts.merge(asset.getStatus(), 1L, Long::sum));
+    private Map<String, Long> assetMetrics(final List<Asset> assets) {
+        final EnumMap<AssetStatus, Long> counts = assets.stream().map(Asset::getStatus).collect(
+                Collectors.groupingBy(
+                        Function.identity(),
+                        () -> new EnumMap<>(AssetStatus.class),
+                        Collectors.counting()
+                )
+        );
         return Map.of(
                 "totalAssets",
                 (long) assets.size(),
@@ -84,15 +93,17 @@ public class DashboardService {
         );
     }
 
-    private Map<String, Long> agentMetrics(List<AgentDevice> devices) {
-        Instant now = Instant.now(clock);
-        long offline = devices.stream()
+    private Map<String, Long> agentMetrics(final List<AgentDevice> devices) {
+        final Instant now = Instant.now(clock);
+        final long offline = devices.stream()
                 .filter(
                         device -> device.getLastSeenAt() == null
                                 || device.getLastSeenAt().isBefore(now.minus(OFFLINE_THRESHOLD))
                 ).count();
-        long neverSeen = devices.stream().filter(device -> device.getLastSeenAt() == null).count();
-        long needingUpdates = patchStatusRepository.countByComplianceStatusNot("UP_TO_DATE");
+        final long neverSeen = devices.stream().filter(device -> device.getLastSeenAt() == null)
+                .count();
+        final long needingUpdates = patchStatusRepository
+                .countByComplianceStatusNot(PATCH_STATUS_UP_TO_DATE);
         return Map.of(
                 "onlineDevices",
                 (long) devices.size() - offline,
@@ -106,11 +117,12 @@ public class DashboardService {
     }
 
     private Map<String, Long> licenseMetrics(
-            List<SoftwareLicenseEntitlement> entitlements,
-            LocalDate today
+            final List<SoftwareLicenseEntitlement> entitlements,
+            final LocalDate today
     ) {
-        long total = entitlements.stream().mapToLong(SoftwareLicenseEntitlement::getQuantity).sum();
-        long available = entitlements.stream()
+        final long total = entitlements.stream().mapToLong(SoftwareLicenseEntitlement::getQuantity)
+                .sum();
+        final long available = entitlements.stream()
                 .filter(
                         entitlement -> entitlement.getExpiresOn() == null
                                 || !entitlement.getExpiresOn().isBefore(today)
@@ -127,7 +139,7 @@ public class DashboardService {
         );
     }
 
-    private Map<String, Long> warrantyMetrics(List<Asset> assets, LocalDate today) {
+    private Map<String, Long> warrantyMetrics(final List<Asset> assets, final LocalDate today) {
         return Map.of(
                 "expiredWarranties",
                 assets.stream()
@@ -142,8 +154,8 @@ public class DashboardService {
         );
     }
 
-    private long expiringWithin(List<Asset> assets, LocalDate today, int days) {
-        LocalDate end = today.plusDays(days);
+    private long expiringWithin(final List<Asset> assets, final LocalDate today, final int days) {
+        final LocalDate end = today.plusDays(days);
         return assets.stream()
                 .filter(
                         asset -> asset.getWarrantyEndDate() != null

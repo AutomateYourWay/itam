@@ -1,19 +1,21 @@
 package com.itam.itam.agent;
 
-import com.itam.itam.common.domain.BaseEntity;
+import com.itam.itam.common.domain.TenantScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.Filter;
 
 /** Device identity and latest known endpoint-agent state. */
 @Entity
 @Table(name = "agent_devices")
-public class AgentDevice extends BaseEntity {
-
-    @Column(nullable = false, updatable = false)
-    private UUID tenantId;
+@EntityListeners(com.itam.itam.common.domain.TenantScopedEntityListener.class)
+@Filter(name = TenantScopedEntity.TENANT_FILTER, condition = "tenant_id = :"
+        + TenantScopedEntity.TENANT_ID_PARAMETER)
+public class AgentDevice extends TenantScopedEntity {
 
     private UUID assetId;
 
@@ -53,15 +55,11 @@ public class AgentDevice extends BaseEntity {
     protected AgentDevice() {
     }
 
-    public AgentDevice(UUID tenantId, String agentVersion, Instant enrolledAt) {
-        this.tenantId = tenantId;
+    public AgentDevice(final UUID tenantId, final String agentVersion, final Instant enrolledAt) {
+        assignTenant(tenantId);
         this.agentVersion = agentVersion;
         this.enrolledAt = enrolledAt;
         this.lastSeenAt = enrolledAt;
-    }
-
-    public UUID getTenantId() {
-        return tenantId;
     }
 
     public UUID getAssetId() {

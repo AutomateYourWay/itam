@@ -35,11 +35,11 @@ public class AgentAuthenticationFilter extends OncePerRequestFilter {
     private final Clock clock;
 
     public AgentAuthenticationFilter(
-            AgentTokenRepository agentTokenRepository,
-            AgentDeviceRepository agentDeviceRepository,
-            TenantRepository tenantRepository,
-            AgentTokenService tokenService,
-            Clock clock
+            final AgentTokenRepository agentTokenRepository,
+            final AgentDeviceRepository agentDeviceRepository,
+            final TenantRepository tenantRepository,
+            final AgentTokenService tokenService,
+            final Clock clock
     ) {
         this.agentTokenRepository = agentTokenRepository;
         this.agentDeviceRepository = agentDeviceRepository;
@@ -49,51 +49,52 @@ public class AgentAuthenticationFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getServletPath();
+    protected boolean shouldNotFilter(final HttpServletRequest request) {
+        final String path = request.getServletPath();
         return !path.startsWith("/agents/") || ENROLL_PATH.equals(path);
     }
 
     @Override
     protected void doFilterInternal(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            FilterChain filterChain
+            final HttpServletRequest request,
+            final HttpServletResponse response,
+            final FilterChain filterChain
     ) throws ServletException, IOException {
-        Optional<String> tokenValue = resolveToken(request);
+        final Optional<String> tokenValue = resolveToken(request);
         if (tokenValue.isEmpty()) {
             writeUnauthorized(response, "Agent bearer token is required");
             return;
         }
-        UUID pathDeviceId = resolveDeviceId(request);
+        final UUID pathDeviceId = resolveDeviceId(request);
         if (pathDeviceId == null) {
             writeUnauthorized(response, "Agent device id is invalid");
             return;
         }
 
-        Optional<AgentToken> token = agentTokenRepository
+        final Optional<AgentToken> token = agentTokenRepository
                 .findByTokenHash(tokenService.hash(tokenValue.get()));
         if (token.isEmpty() || !token.get().isActiveFor(pathDeviceId)) {
             writeUnauthorized(response, "Invalid agent token");
             return;
         }
 
-        AgentDevice device = agentDeviceRepository.findById(pathDeviceId).orElse(null);
-        if (device == null || !device.getTenantId().equals(token.get().getTenantId())) {
-            writeUnauthorized(response, "Invalid agent token");
-            return;
-        }
-        Tenant tenant = tenantRepository.findById(device.getTenantId()).orElse(null);
+        final Tenant tenant = tenantRepository.findById(token.get().getTenantId()).orElse(null);
         if (tenant == null) {
             writeUnauthorized(response, "Token tenant no longer exists");
             return;
         }
 
         try {
+            TenantContext.setTenant(tenant);
+            final AgentDevice device = agentDeviceRepository.findById(pathDeviceId).orElse(null);
+            if (device == null || !device.getTenantId().equals(token.get().getTenantId())) {
+                writeUnauthorized(response, "Invalid agent token");
+                return;
+            }
+
             token.get().markUsed(Instant.now(clock));
             agentTokenRepository.save(token.get());
-            TenantContext.setTenant(tenant);
-            AgentPrincipal principal = new AgentPrincipal(
+            final AgentPrincipal principal = new AgentPrincipal(
                     device.getTenantId(),
                     device.getId(),
                     token.get().getId()
@@ -112,16 +113,16 @@ public class AgentAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
-    private Optional<String> resolveToken(HttpServletRequest request) {
-        String authorization = request.getHeader(AUTHORIZATION_HEADER);
+    private Optional<String> resolveToken(final HttpServletRequest request) {
+        final String authorization = request.getHeader(AUTHORIZATION_HEADER);
         if (authorization != null && authorization.startsWith(BEARER_PREFIX)) {
             return Optional.of(authorization.substring(BEARER_PREFIX.length()));
         }
         return Optional.empty();
     }
 
-    private UUID resolveDeviceId(HttpServletRequest request) {
-        String[] parts = request.getServletPath().split("/");
+    private UUID resolveDeviceId(final HttpServletRequest request) {
+        final String[] parts = request.getServletPath().split("/");
         if (parts.length < 3) {
             return null;
         }
@@ -132,7 +133,7 @@ public class AgentAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
-    private void writeUnauthorized(HttpServletResponse response, String message)
+    private void writeUnauthorized(final HttpServletResponse response, final String message)
             throws IOException {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

@@ -41,6 +41,8 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -171,18 +173,18 @@ public class AgentService {
     }
 
     @Transactional
-    public AgentEnrollResponse enroll(AgentEnrollRequest request) {
-        Instant now = Instant.now(clock);
-        AgentEnrollmentToken enrollmentToken = enrollmentTokenRepository
+    public AgentEnrollResponse enroll(final AgentEnrollRequest request) {
+        final Instant now = Instant.now(clock);
+        final AgentEnrollmentToken enrollmentToken = enrollmentTokenRepository
                 .findByTokenHash(tokenService.hash(request.enrollmentToken())).orElseThrow(
                         () -> new com.itam.itam.auth.AuthenticationFailedException(
                                 "Enrollment token is expired or invalid"
                         )
                 );
-        UUID tenantId = request.tenantId() == null
+        final UUID tenantId = request.tenantId() == null
                 ? enrollmentToken.getTenantId()
                 : request.tenantId();
-        Tenant tenant = tenantRepository.findById(tenantId)
+        final Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant not found: " + tenantId));
         if (!enrollmentToken.canUse(tenantId, now)) {
             throw new com.itam.itam.auth.AuthenticationFailedException(
@@ -190,39 +192,41 @@ public class AgentService {
             );
         }
 
-        AgentDevice device = deviceRepository
-                .save(new AgentDevice(tenantId, request.agentVersion(), now));
-        String rawAgentToken = tokenService.generateToken();
+        final String rawAgentToken = tokenService.generateToken();
+        final AgentDevice device;
+        final AgentPolicyDto policy;
+
+        TenantContext.setTenant(tenant);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void afterCompletion(final int status) {
+                TenantContext.clear();
+            }
+        });
+
+        device = deviceRepository.save(new AgentDevice(tenantId, request.agentVersion(), now));
         agentTokenRepository
                 .save(new AgentToken(tenantId, device.getId(), tokenService.hash(rawAgentToken)));
         enrollmentToken.markUsed();
 
-        try {
-            TenantContext.setTenant(tenant);
-            Asset asset = new Asset("Endpoint " + device.getId(), AssetStatus.AVAILABLE);
-            asset.linkAgentDevice(device.getId(), now);
-            Asset savedAsset = assetRepository.save(asset);
-            device.attachAsset(savedAsset.getId());
-            auditLogService.logAgent(
-                    tenantId,
-                    AuditAction.CREATE,
-                    AuditResourceType.AGENT_DEVICE,
-                    device.getId(),
-                    savedAsset.getName(),
-                    null,
-                    AgentDeviceResponse.from(device)
-            );
-        } finally {
-            TenantContext.clear();
-        }
-
-        audit(tenantId, device.getId(), null, "agent.enrolled", "{}");
-        return new AgentEnrollResponse(
-                device.getId(),
-                rawAgentToken,
+        final Asset asset = new Asset("Endpoint " + device.getId(), AssetStatus.AVAILABLE);
+        asset.linkAgentDevice(device.getId(), now);
+        final Asset savedAsset = assetRepository.save(asset);
+        device.attachAsset(savedAsset.getId());
+        auditLogService.logAgent(
                 tenantId,
-                effectivePolicy(tenantId, device.getId())
+                AuditAction.CREATE,
+                AuditResourceType.AGENT_DEVICE,
+                device.getId(),
+                savedAsset.getName(),
+                null,
+                AgentDeviceResponse.from(device)
         );
+        audit(tenantId, device.getId(), null, "agent.enrolled", "{}");
+        policy = effectivePolicy(tenantId, device.getId());
+
+        return new AgentEnrollResponse(device.getId(), rawAgentToken, tenantId, policy);
     }
 
     @Transactional
@@ -558,12 +562,11 @@ public class AgentService {
     }
 
     private AgentDevice requireAssetDevice(UUID tenantId, UUID assetId) {
-        final Asset asset = assetRepository.findById(assetId)
+        assetRepository.findById(assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + assetId));
-        if (asset.getAgentDeviceId() == null) {
-            throw new ConflictException("Asset is not linked to an enrolled agent");
-        }
-        return requireAgentDevice(tenantId, asset.getAgentDeviceId());
+        return deviceRepository.findByTenantIdAndAssetId(tenantId, assetId).orElseThrow(
+                () -> new ConflictException("Asset is not linked to an enrolled agent")
+        );
     }
 
     public AgentDeviceResponse getAssetDevice(UUID assetId) {

@@ -325,6 +325,11 @@ public class Asset extends TenantScopedEntity {
         return WarrantyStatus.ACTIVE;
     }
 
+    /** Marks this asset as created from endpoint discovery. */
+    public void markDiscovered() {
+        this.assetType = AssetType.DISCOVERED;
+    }
+
     /** Links this asset to a discovered endpoint device. */
     public void linkAgentDevice(UUID agentDeviceId, Instant enrolledAt) {
         this.agentDeviceId = agentDeviceId;
