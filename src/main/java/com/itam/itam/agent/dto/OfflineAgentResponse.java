@@ -11,10 +11,15 @@ public record OfflineAgentResponse(
         @JsonProperty("agent_device_id") UUID agentDeviceId, String hostname,
         @JsonProperty("last_seen_at") Instant lastSeenAt,
         @JsonProperty("connectivity_status") String connectivityStatus,
-        @JsonProperty("offline_status") String offlineStatus
+        @JsonProperty("offline_status") String offlineStatus,
+        @JsonProperty("days_offline") Long daysOffline
 ) {
 
-    public static OfflineAgentResponse from(AgentDevice device, String status) {
+    public static OfflineAgentResponse from(
+            final AgentDevice device,
+            final String status,
+            final long daysOffline
+    ) {
         return new OfflineAgentResponse(
                 device.getId(),
                 device.getId(),
@@ -22,7 +27,8 @@ public record OfflineAgentResponse(
                 device.getHostname(),
                 device.getLastSeenAt(),
                 status,
-                status
+                status,
+                daysOffline
         );
     }
 }

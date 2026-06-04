@@ -4,6 +4,9 @@ import com.itam.itam.asset.Asset;
 import com.itam.itam.common.notification.NotificationService;
 import com.itam.itam.common.tenant.TenantContext;
 import com.itam.itam.reservation.Reservation;
+import java.time.LocalDate;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /** Stores lifecycle notifications for the in-app notification center. */
@@ -52,5 +55,49 @@ public class PersistentNotificationService implements NotificationService {
         notificationRepository.save(
                 new Notification(TenantContext.requireTenantId(), null, type, title, message)
         );
+    }
+
+    public boolean createGenerated(
+            final String type,
+            final String title,
+            final String message,
+            final String resourceType,
+            final UUID resourceId,
+            final int thresholdDays,
+            final LocalDate notificationDate
+    ) {
+        final UUID tenantId = TenantContext.requireTenantId();
+        final boolean exists = notificationRepository
+                .existsByTenantIdAndTypeAndResourceTypeAndResourceIdAndThresholdDaysAndNotificationDate(
+                        tenantId,
+                        type,
+                        resourceType,
+                        resourceId,
+                        thresholdDays,
+                        notificationDate
+                );
+
+        if (exists) {
+            return false;
+        }
+
+        try {
+            notificationRepository.saveAndFlush(
+                    new Notification(
+                            tenantId,
+                            null,
+                            type,
+                            title,
+                            message,
+                            resourceType,
+                            resourceId,
+                            thresholdDays,
+                            notificationDate
+                    )
+            );
+            return true;
+        } catch (DataIntegrityViolationException ex) {
+            return false;
+        }
     }
 }

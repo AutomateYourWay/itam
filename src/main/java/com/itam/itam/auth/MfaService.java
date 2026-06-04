@@ -1,5 +1,8 @@
 package com.itam.itam.auth;
 
+import com.itam.itam.audit.AuditAction;
+import com.itam.itam.audit.AuditLogService;
+import com.itam.itam.audit.AuditResourceType;
 import com.itam.itam.auth.dto.MfaCodeRequest;
 import com.itam.itam.auth.dto.MfaSetupResponse;
 import com.itam.itam.auth.dto.MfaVerifyResponse;
@@ -39,56 +42,68 @@ public class MfaService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthProperties authProperties;
+    private final AuditLogService auditLogService;
     private final SecureRandom secureRandom = new SecureRandom();
     private final Clock clock;
 
     public MfaService(
-            UserRepository userRepository,
-            PasswordEncoder passwordEncoder,
-            AuthProperties authProperties,
-            Clock clock
+            final UserRepository userRepository,
+            final PasswordEncoder passwordEncoder,
+            final AuthProperties authProperties,
+            final AuditLogService auditLogService,
+            final Clock clock
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authProperties = authProperties;
+        this.auditLogService = auditLogService;
         this.clock = clock;
     }
 
     @Transactional
-    public MfaSetupResponse setup(AuthenticatedUser authenticatedUser) {
-        User user = requireUser(authenticatedUser);
-        String secret = generateSecret();
+    public MfaSetupResponse setup(final AuthenticatedUser authenticatedUser) {
+        final User user = requireUser(authenticatedUser);
+        final String secret = generateSecret();
         user.stageMfaSecret(encryptSecret(secret));
-        String issuer = "ITAM";
-        String otpauth = "otpauth://totp/%s:%s?secret=%s&issuer=%s"
+        final String issuer = "ITAM";
+        final String otpauth = "otpauth://totp/%s:%s?secret=%s&issuer=%s"
                 .formatted(issuer, user.getEmail(), secret, issuer);
+        auditMfaChange(user, "MFA_SETUP_STARTED", false);
         return new MfaSetupResponse(secret, otpauth, otpauth);
     }
 
     @Transactional
-    public MfaVerifyResponse verify(AuthenticatedUser authenticatedUser, MfaCodeRequest request) {
-        User user = requireUser(authenticatedUser);
-        String secret = user.getMfaSecret() == null
+    public MfaVerifyResponse verify(
+            final AuthenticatedUser authenticatedUser,
+            final MfaCodeRequest request
+    ) {
+        final User user = requireUser(authenticatedUser);
+        final String secret = user.getMfaSecret() == null
                 ? generateSecret()
                 : decryptSecret(user.getMfaSecret());
         if (!verifyTotp(secret, normalizeCode(request.code()))) {
             throw new BadRequestException("Invalid MFA code");
         }
-        List<String> recoveryCodes = generateRecoveryCodes();
+        final List<String> recoveryCodes = generateRecoveryCodes();
         user.enableMfa(
                 encryptSecret(secret),
                 String.join(",", recoveryCodes.stream().map(passwordEncoder::encode).toList())
         );
+        auditMfaChange(user, "MFA_ENABLED", true);
         return new MfaVerifyResponse(true, recoveryCodes);
     }
 
     @Transactional
-    public MfaVerifyResponse disable(AuthenticatedUser authenticatedUser, MfaCodeRequest request) {
-        User user = requireUser(authenticatedUser);
+    public MfaVerifyResponse disable(
+            final AuthenticatedUser authenticatedUser,
+            final MfaCodeRequest request
+    ) {
+        final User user = requireUser(authenticatedUser);
         if (!verifyCode(user, request.code())) {
             throw new BadRequestException("Invalid MFA code");
         }
         user.disableMfa();
+        auditMfaChange(user, "MFA_DISABLED", false);
         return new MfaVerifyResponse(false, List.of());
     }
 
@@ -110,6 +125,17 @@ public class MfaService {
         TenantContext.requireTenantId();
         return userRepository.findById(authenticatedUser.userId()).orElseThrow(
                 () -> new ResourceNotFoundException("User not found: " + authenticatedUser.userId())
+        );
+    }
+
+    private void auditMfaChange(final User user, final String event, final boolean enabled) {
+        auditLogService.log(
+                AuditAction.UPDATE,
+                AuditResourceType.AUTH,
+                user.getId(),
+                user.getEmail(),
+                null,
+                java.util.Map.of("event", event, "mfaEnabled", enabled)
         );
     }
 

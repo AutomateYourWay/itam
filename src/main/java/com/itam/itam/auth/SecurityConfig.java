@@ -118,6 +118,25 @@ public class SecurityConfig {
                                 .requestMatchers("/v1/tags/**").hasAuthority(MANAGE_TAGS)
                                 .requestMatchers(HttpMethod.GET, "/v1/reports/warranties")
                                 .hasAuthority(VIEW_ASSETS)
+                                .requestMatchers(HttpMethod.GET, "/v1/assets/*/agent")
+                                .hasAnyAuthority(VIEW_AGENTS, MANAGE_AGENTS)
+                                .requestMatchers(HttpMethod.GET, "/v1/assets/*/agent/inventory/**")
+                                .hasAnyAuthority(VIEW_AGENTS, MANAGE_AGENTS)
+                                .requestMatchers(HttpMethod.GET, "/v1/assets/*/agent/software")
+                                .hasAnyAuthority(
+                                        VIEW_AGENTS,
+                                        MANAGE_AGENTS,
+                                        VIEW_SOFTWARE_INVENTORY
+                                ).requestMatchers(HttpMethod.GET, "/v1/assets/*/agent/commands")
+                                .hasAnyAuthority(VIEW_AGENTS, MANAGE_AGENTS, RUN_AGENT_COMMANDS)
+                                .requestMatchers(HttpMethod.GET, "/v1/assets/*/agent/policy")
+                                .hasAnyAuthority(VIEW_AGENTS, MANAGE_AGENTS, MANAGE_POLICIES)
+                                .requestMatchers(HttpMethod.GET, "/v1/assets/*/reservations/**")
+                                .hasAnyAuthority(VIEW_ASSETS, EDIT_ASSETS, MANAGE_RESERVATIONS)
+                                .requestMatchers(HttpMethod.GET, "/v1/assets/*/availability")
+                                .hasAnyAuthority(VIEW_ASSETS, EDIT_ASSETS, MANAGE_RESERVATIONS)
+                                .requestMatchers(HttpMethod.GET, "/v1/reservations/**")
+                                .hasAnyAuthority(VIEW_ASSETS, EDIT_ASSETS, MANAGE_RESERVATIONS)
                                 .requestMatchers(HttpMethod.GET, "/v1/assets/**")
                                 .hasAnyAuthority(VIEW_ASSETS, VIEW_ASSIGNED_ASSETS)
                                 .requestMatchers(HttpMethod.DELETE, "/v1/assets/*/tags/*")

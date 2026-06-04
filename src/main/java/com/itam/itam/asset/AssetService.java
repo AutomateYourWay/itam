@@ -34,5 +34,5 @@ public interface AssetService {
     AssetResponse checkin(UUID id, AssetCheckinRequest request);
 
     /** Applies a bulk operation to many assets. */
-    List<AssetResponse> bulk(AssetBulkRequest request);
+    List<AssetResponse> bulk(AssetBulkRequest request, AuthenticatedUser authenticatedUser);
 }

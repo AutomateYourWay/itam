@@ -551,6 +551,11 @@ public class SecurityConfig {
 - Use `application.yml`. Environment-specific overrides in `application-{profile}.yml`.
 - Bind related config to `@ConfigurationProperties` records — use `@Value` only for single scalars.
 - Never hardcode URLs, credentials, timeouts, or feature flags.
+- For local development, keep secrets in an untracked `.env` file and run the backend with:
+
+```bash
+set -a; source .env; set +a; ./mvnw spring-boot:run
+```
 
 ```yaml
 # application.yml — no secrets committed here

@@ -21,16 +21,16 @@ public class OfflineAgentService {
     }
 
     public List<OfflineAgentResponse> list() {
-        Instant now = Instant.now(clock);
+        final Instant now = Instant.now(clock);
         return deviceRepository.findAllByOrderByLastSeenAtDesc().stream()
-                .map(device -> OfflineAgentResponse.from(device, classify(device, now))).toList();
+                .map(
+                        device -> OfflineAgentResponse
+                                .from(device, classify(device, now), daysOffline(device, now))
+                ).toList();
     }
 
-    private String classify(AgentDevice device, Instant now) {
-        if (device.getLastSeenAt() == null) {
-            return "STALE";
-        }
-        long days = java.time.Duration.between(device.getLastSeenAt(), now).toDays();
+    private String classify(final AgentDevice device, final Instant now) {
+        final long days = daysOffline(device, now);
         if (days >= 30) {
             return "STALE";
         }
@@ -41,5 +41,12 @@ public class OfflineAgentService {
             return "WARNING";
         }
         return "ONLINE";
+    }
+
+    private long daysOffline(final AgentDevice device, final Instant now) {
+        final Instant lastSeenAt = device.getLastSeenAt() == null
+                ? device.getEnrolledAt()
+                : device.getLastSeenAt();
+        return java.time.Duration.between(lastSeenAt, now).toDays();
     }
 }

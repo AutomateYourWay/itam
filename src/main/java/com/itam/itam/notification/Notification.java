@@ -5,6 +5,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Table;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.hibernate.annotations.Filter;
 
@@ -26,6 +27,14 @@ public class Notification extends TenantScopedEntity {
 
     private String message;
 
+    private String resourceType;
+
+    private UUID resourceId;
+
+    private Integer thresholdDays;
+
+    private LocalDate notificationDate;
+
     @Column(name = "read", nullable = false)
     private boolean read;
 
@@ -38,6 +47,24 @@ public class Notification extends TenantScopedEntity {
         this.type = type;
         this.title = title;
         this.message = message;
+    }
+
+    public Notification(
+            final UUID tenantId,
+            final UUID userId,
+            final String type,
+            final String title,
+            final String message,
+            final String resourceType,
+            final UUID resourceId,
+            final Integer thresholdDays,
+            final LocalDate notificationDate
+    ) {
+        this(tenantId, userId, type, title, message);
+        this.resourceType = resourceType;
+        this.resourceId = resourceId;
+        this.thresholdDays = thresholdDays;
+        this.notificationDate = notificationDate;
     }
 
     public UUID getUserId() {
@@ -54,6 +81,22 @@ public class Notification extends TenantScopedEntity {
 
     public String getMessage() {
         return message;
+    }
+
+    public String getResourceType() {
+        return resourceType;
+    }
+
+    public UUID getResourceId() {
+        return resourceId;
+    }
+
+    public Integer getThresholdDays() {
+        return thresholdDays;
+    }
+
+    public LocalDate getNotificationDate() {
+        return notificationDate;
     }
 
     public boolean isRead() {
