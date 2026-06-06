@@ -3,13 +3,19 @@ package com.itam.itam.dashboard;
 import com.itam.itam.agent.AgentDevice;
 import com.itam.itam.agent.AgentDeviceRepository;
 import com.itam.itam.agent.AgentPatchStatusRepository;
+import com.itam.itam.agent.SoftwareInstallationRepository;
+import com.itam.itam.agent.SoftwareInstallationRepository.SoftwareInstallationSummary;
 import com.itam.itam.asset.Asset;
 import com.itam.itam.asset.AssetRepository;
 import com.itam.itam.asset.AssetStatus;
 import com.itam.itam.audit.AuditLogRepository;
 import com.itam.itam.audit.dto.AuditLogResponse;
+import com.itam.itam.common.tenant.TenantContext;
 import com.itam.itam.software.SoftwareLicenseEntitlement;
 import com.itam.itam.software.SoftwareLicenseEntitlementRepository;
+import com.itam.itam.software.SoftwareLicenseEntitlementRepository.SoftwareEntitlementQuantity;
+import com.itam.itam.software.SoftwareProduct;
+import com.itam.itam.software.SoftwareProductRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +23,7 @@ import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -34,6 +41,8 @@ public class DashboardService {
     private final AgentDeviceRepository agentDeviceRepository;
     private final AgentPatchStatusRepository patchStatusRepository;
     private final SoftwareLicenseEntitlementRepository entitlementRepository;
+    private final SoftwareInstallationRepository installationRepository;
+    private final SoftwareProductRepository productRepository;
     private final AuditLogRepository auditLogRepository;
     private final Clock clock;
 
@@ -42,6 +51,8 @@ public class DashboardService {
             final AgentDeviceRepository agentDeviceRepository,
             final AgentPatchStatusRepository patchStatusRepository,
             final SoftwareLicenseEntitlementRepository entitlementRepository,
+            final SoftwareInstallationRepository installationRepository,
+            final SoftwareProductRepository productRepository,
             final AuditLogRepository auditLogRepository,
             final Clock clock
     ) {
@@ -49,6 +60,8 @@ public class DashboardService {
         this.agentDeviceRepository = agentDeviceRepository;
         this.patchStatusRepository = patchStatusRepository;
         this.entitlementRepository = entitlementRepository;
+        this.installationRepository = installationRepository;
+        this.productRepository = productRepository;
         this.auditLogRepository = auditLogRepository;
         this.clock = clock;
     }
@@ -57,12 +70,13 @@ public class DashboardService {
         final List<Asset> assets = assetRepository.findAllByOrderByNameAsc();
         final List<AgentDevice> devices = agentDeviceRepository.findAllByOrderByLastSeenAtDesc();
         final List<SoftwareLicenseEntitlement> entitlements = entitlementRepository.findAll();
+        final UUID tenantId = TenantContext.requireTenantId();
         final LocalDate today = LocalDate.now(clock);
 
         return new DashboardResponse(
                 assetMetrics(assets),
                 agentMetrics(devices),
-                licenseMetrics(entitlements, today),
+                licenseMetrics(tenantId, entitlements, today),
                 warrantyMetrics(assets, today),
                 auditLogRepository.findTop20ByOrderByCreatedAtDesc().stream()
                         .map(AuditLogResponse::from).toList()
@@ -117,26 +131,56 @@ public class DashboardService {
     }
 
     private Map<String, Long> licenseMetrics(
+            final UUID tenantId,
             final List<SoftwareLicenseEntitlement> entitlements,
             final LocalDate today
     ) {
         final long total = entitlements.stream().mapToLong(SoftwareLicenseEntitlement::getQuantity)
                 .sum();
-        final long available = entitlements.stream()
-                .filter(
-                        entitlement -> entitlement.getExpiresOn() == null
-                                || !entitlement.getExpiresOn().isBefore(today)
-                ).mapToLong(SoftwareLicenseEntitlement::getQuantity).sum();
+        final Map<UUID, Long> activeQuantityByProductId = entitlementRepository
+                .summarizeActiveQuantityByTenantId(tenantId, today).stream().collect(
+                        Collectors.toMap(
+                                SoftwareEntitlementQuantity::getProductId,
+                                SoftwareEntitlementQuantity::getQuantity
+                        )
+                );
+        final Map<String, Long> activeQuantityByNormalizedKey = productRepository
+                .findAllByTenantIdOrderByNameAsc(tenantId).stream().collect(
+                        Collectors.toMap(
+                                SoftwareProduct::getNormalizedKey,
+                                product -> activeQuantityByProductId
+                                        .getOrDefault(product.getId(), 0L),
+                                Long::sum
+                        )
+                );
+        final List<SoftwareInstallationSummary> discoveries = installationRepository
+                .summarizeByTenantId(tenantId);
+        final long allocated = discoveries.stream()
+                .mapToLong(discovery -> safeLong(discovery.getDeviceCount())).sum();
+        final long active = activeQuantityByProductId.values().stream().mapToLong(Long::longValue)
+                .sum();
+        final long nonCompliant = discoveries.stream().filter(
+                discovery -> safeLong(discovery.getDeviceCount()) > activeQuantityByNormalizedKey
+                        .getOrDefault(discoveredKey(discovery.getNormalizedName()), 0L)
+        ).count();
         return Map.of(
                 "totalLicenses",
                 total,
                 "allocatedLicenses",
-                0L,
+                allocated,
                 "availableLicenses",
-                available,
+                Math.max(active - allocated, 0L),
                 "nonCompliantLicenses",
-                0L
+                nonCompliant
         );
+    }
+
+    private String discoveredKey(final String normalizedName) {
+        return (normalizedName == null ? "" : normalizedName.trim().toLowerCase()) + "|";
+    }
+
+    private long safeLong(final Long value) {
+        return value == null ? 0L : value;
     }
 
     private Map<String, Long> warrantyMetrics(final List<Asset> assets, final LocalDate today) {

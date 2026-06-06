@@ -1,5 +1,8 @@
 package com.itam.itam.location;
 
+import com.itam.itam.audit.AuditAction;
+import com.itam.itam.audit.AuditLogService;
+import com.itam.itam.audit.AuditResourceType;
 import com.itam.itam.common.error.BadRequestException;
 import com.itam.itam.common.error.ResourceNotFoundException;
 import com.itam.itam.location.dto.LocationRequest;
@@ -17,9 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class LocationServiceImpl implements LocationService {
 
     private final LocationRepository locationRepository;
+    private final AuditLogService auditLogService;
 
-    public LocationServiceImpl(LocationRepository locationRepository) {
+    public LocationServiceImpl(
+            final LocationRepository locationRepository,
+            final AuditLogService auditLogService
+    ) {
         this.locationRepository = locationRepository;
+        this.auditLogService = auditLogService;
     }
 
     @Override
@@ -39,25 +47,54 @@ public class LocationServiceImpl implements LocationService {
         ensureParentExists(request.parentLocationId());
         Location location = new Location(request.name());
         apply(location, request);
-        return LocationResponse.from(locationRepository.save(location));
+        final LocationResponse response = LocationResponse.from(locationRepository.save(location));
+        auditLogService.log(
+                AuditAction.CREATE,
+                AuditResourceType.LOCATION,
+                response.id(),
+                response.name(),
+                null,
+                response
+        );
+        return response;
     }
 
     @Override
     @Transactional
     public LocationResponse update(UUID id, LocationRequest request) {
         Location location = findLocation(id);
+        final LocationResponse oldValues = LocationResponse.from(location);
         if (id.equals(request.parentLocationId())) {
             throw new BadRequestException("A location cannot be its own parent");
         }
         ensureParentExists(request.parentLocationId());
         apply(location, request);
-        return LocationResponse.from(location);
+        final LocationResponse response = LocationResponse.from(location);
+        auditLogService.log(
+                AuditAction.UPDATE,
+                AuditResourceType.LOCATION,
+                response.id(),
+                response.name(),
+                oldValues,
+                response
+        );
+        return response;
     }
 
     @Override
     @Transactional
     public void delete(UUID id) {
-        locationRepository.delete(findLocation(id));
+        final Location location = findLocation(id);
+        final LocationResponse oldValues = LocationResponse.from(location);
+        locationRepository.delete(location);
+        auditLogService.log(
+                AuditAction.DELETE,
+                AuditResourceType.LOCATION,
+                oldValues.id(),
+                oldValues.name(),
+                oldValues,
+                null
+        );
     }
 
     private Location findLocation(UUID id) {

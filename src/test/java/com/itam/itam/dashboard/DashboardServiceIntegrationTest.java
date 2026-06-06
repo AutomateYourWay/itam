@@ -6,6 +6,10 @@ import com.itam.itam.agent.AgentDevice;
 import com.itam.itam.agent.AgentDeviceRepository;
 import com.itam.itam.agent.AgentPatchStatus;
 import com.itam.itam.agent.AgentPatchStatusRepository;
+import com.itam.itam.agent.InventorySnapshot;
+import com.itam.itam.agent.InventorySnapshotRepository;
+import com.itam.itam.agent.SoftwareInstallation;
+import com.itam.itam.agent.SoftwareInstallationRepository;
 import com.itam.itam.asset.Asset;
 import com.itam.itam.asset.AssetRepository;
 import com.itam.itam.asset.AssetStatus;
@@ -51,7 +55,13 @@ class DashboardServiceIntegrationTest {
     private AgentPatchStatusRepository patchStatusRepository;
 
     @Autowired
+    private InventorySnapshotRepository inventorySnapshotRepository;
+
+    @Autowired
     private SoftwareLicenseEntitlementRepository entitlementRepository;
+
+    @Autowired
+    private SoftwareInstallationRepository installationRepository;
 
     @Autowired
     private SoftwareProductRepository softwareProductRepository;
@@ -100,9 +110,56 @@ class DashboardServiceIntegrationTest {
         assertThat(dashboard.agents()).containsEntry("onlineDevices", 1L)
                 .containsEntry("devicesNeedingUpdates", 1L);
         assertThat(dashboard.licenses()).containsEntry("totalLicenses", 3L)
-                .containsEntry("availableLicenses", 3L);
+                .containsEntry("allocatedLicenses", 1L).containsEntry("availableLicenses", 2L)
+                .containsEntry("nonCompliantLicenses", 0L);
         assertThat(dashboard.recentActivity()).extracting(AuditLogResponse::resourceName)
                 .contains("First tenant activity").doesNotContain("Second tenant activity");
+    }
+
+    @Test
+    void dashboardCountsUnderLicensedSoftwareAsNonCompliant() {
+        final Tenant tenant = tenant(
+                "Under licensed tenant",
+                "under-licensed-" + System.nanoTime()
+        );
+        TenantContext.setTenant(tenant);
+        final SoftwareProduct product = softwareProductRepository.saveAndFlush(
+                new SoftwareProduct("Dashboard Publisher", "Shared App", null, "shared app|")
+        );
+        entitlementRepository.saveAndFlush(
+                new SoftwareLicenseEntitlement(product.getId(), LicenseMetric.SEAT, 1)
+        );
+        final AgentDevice firstDevice = agentDeviceRepository
+                .saveAndFlush(new AgentDevice(tenant.getId(), "1.0.0", Instant.now()));
+        final AgentDevice secondDevice = agentDeviceRepository
+                .saveAndFlush(new AgentDevice(tenant.getId(), "1.0.1", Instant.now()));
+        final InventorySnapshot firstSnapshot = snapshot(tenant, firstDevice);
+        final InventorySnapshot secondSnapshot = snapshot(tenant, secondDevice);
+        installationRepository.saveAndFlush(
+                new SoftwareInstallation(
+                        tenant.getId(),
+                        firstDevice.getId(),
+                        firstSnapshot.getId(),
+                        "Shared App",
+                        "1.0",
+                        "agent"
+                )
+        );
+        installationRepository.saveAndFlush(
+                new SoftwareInstallation(
+                        tenant.getId(),
+                        secondDevice.getId(),
+                        secondSnapshot.getId(),
+                        "Shared App",
+                        "1.0",
+                        "agent"
+                )
+        );
+
+        final DashboardResponse dashboard = dashboardService.get();
+
+        assertThat(dashboard.licenses()).containsEntry("allocatedLicenses", 2L)
+                .containsEntry("availableLicenses", 0L).containsEntry("nonCompliantLicenses", 1L);
     }
 
     private void seedTenant(
@@ -120,7 +177,7 @@ class DashboardServiceIntegrationTest {
                         "Dashboard Publisher",
                         auditResourceName + " Product",
                         null,
-                        auditResourceName.toLowerCase().replace(" ", "-")
+                        auditResourceName.toLowerCase() + " product|"
                 )
         );
         entitlementRepository.saveAndFlush(
@@ -128,9 +185,25 @@ class DashboardServiceIntegrationTest {
         );
 
         for (int index = 0; index < patchStatusCount; index++) {
-            AgentDevice device = agentDeviceRepository
+            final AgentDevice device = agentDeviceRepository
                     .saveAndFlush(new AgentDevice(tenant.getId(), "1.0." + index, Instant.now()));
-            AgentPatchStatus patchStatus = new AgentPatchStatus(tenant.getId(), device.getId());
+            if (index == 0) {
+                final InventorySnapshot snapshot = snapshot(tenant, device);
+                installationRepository.saveAndFlush(
+                        new SoftwareInstallation(
+                                tenant.getId(),
+                                device.getId(),
+                                snapshot.getId(),
+                                auditResourceName + " Product",
+                                "1.0",
+                                "agent"
+                        )
+                );
+            }
+            final AgentPatchStatus patchStatus = new AgentPatchStatus(
+                    tenant.getId(),
+                    device.getId()
+            );
             patchStatus.update(null, null, null, null, null, 1, "NEEDS_UPDATE", Instant.now());
             patchStatusRepository.saveAndFlush(patchStatus);
         }
@@ -148,6 +221,20 @@ class DashboardServiceIntegrationTest {
                         null,
                         null,
                         null
+                )
+        );
+    }
+
+    private InventorySnapshot snapshot(final Tenant tenant, final AgentDevice device) {
+        return inventorySnapshotRepository.saveAndFlush(
+                new InventorySnapshot(
+                        tenant.getId(),
+                        device.getId(),
+                        "itam-agent",
+                        device.getAgentVersion(),
+                        "standard",
+                        "{}",
+                        Instant.now()
                 )
         );
     }

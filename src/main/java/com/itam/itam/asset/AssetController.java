@@ -68,8 +68,11 @@ public class AssetController {
 
     @PostMapping("/bulk")
     @Operation(summary = "Bulk update assets")
-    public ApiResponse<List<AssetResponse>> bulk(@RequestBody final AssetBulkRequest request) {
-        return ApiResponse.success(assetService.bulk(request));
+    public ApiResponse<List<AssetResponse>> bulk(
+            @RequestBody final AssetBulkRequest request,
+            @AuthenticationPrincipal final AuthenticatedUser authenticatedUser
+    ) {
+        return ApiResponse.success(assetService.bulk(request, authenticatedUser));
     }
 
     /** Replaces editable asset fields within the current tenant scope. */

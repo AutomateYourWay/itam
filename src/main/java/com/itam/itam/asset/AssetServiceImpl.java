@@ -23,6 +23,7 @@ import com.itam.itam.reservation.ReservationStatus;
 import com.itam.itam.tag.Tag;
 import com.itam.itam.tag.TagRepository;
 import com.itam.itam.user.User;
+import com.itam.itam.user.UserPermission;
 import com.itam.itam.user.UserRepository;
 import com.itam.itam.user.UserRole;
 import com.itam.itam.vendor.VendorRepository;
@@ -167,13 +168,17 @@ public class AssetServiceImpl implements AssetService {
 
     @Override
     @Transactional
-    public List<AssetResponse> bulk(AssetBulkRequest request) {
+    public List<AssetResponse> bulk(
+            final AssetBulkRequest request,
+            final AuthenticatedUser authenticatedUser
+    ) {
         if (request.assetIds() == null || request.assetIds().isEmpty()) {
             throw new BadRequestException("assetIds are required");
         }
         if (request.assetIds().size() > 1000) {
             throw new BadRequestException("Bulk operations support at most 1000 assets");
         }
+        ensureBulkPermission(request, authenticatedUser);
         return request.assetIds().stream().map(assetId -> applyBulk(assetId, request)).toList();
     }
 
@@ -203,7 +208,7 @@ public class AssetServiceImpl implements AssetService {
         }
         AssetResponse response = responseFrom(asset);
         auditLogService.log(
-                AuditAction.UPDATE,
+                auditActionForBulkOperation(request.operation()),
                 AuditResourceType.ASSET,
                 response.id(),
                 response.name(),
@@ -211,6 +216,49 @@ public class AssetServiceImpl implements AssetService {
                 response
         );
         return response;
+    }
+
+    private void ensureBulkPermission(
+            final AssetBulkRequest request,
+            final AuthenticatedUser authenticatedUser
+    ) {
+        final UserPermission requiredPermission = requiredPermissionForBulkOperation(request);
+        if (!authenticatedUser.role().hasPermission(requiredPermission)) {
+            throw new AccessDeniedException(
+                    "Bulk operation requires permission: " + requiredPermission
+            );
+        }
+    }
+
+    private UserPermission requiredPermissionForBulkOperation(final AssetBulkRequest request) {
+        return switch (request.operation()) {
+            case "UPDATE_STATUS" -> bulkStatusPermission(request);
+            case "UPDATE_LOCATION" -> UserPermission.MANAGE_LOCATIONS;
+            case "UPDATE_VENDOR" -> UserPermission.MANAGE_VENDORS;
+            case "ADD_TAGS", "REMOVE_TAGS" -> UserPermission.MANAGE_TAGS;
+            case "ASSIGN_USER" -> UserPermission.EDIT_ASSETS;
+            case "DELETE" -> UserPermission.DELETE_ASSETS;
+            default ->
+                throw new BadRequestException("Unsupported bulk operation: " + request.operation());
+        };
+    }
+
+    private UserPermission bulkStatusPermission(final AssetBulkRequest request) {
+        final AssetStatus status = AssetStatus.valueOf(stringPayload(request, "status"));
+        if (status == AssetStatus.RETIRED || status == AssetStatus.LOST) {
+            return UserPermission.DELETE_ASSETS;
+        }
+        return UserPermission.EDIT_ASSETS;
+    }
+
+    private AuditAction auditActionForBulkOperation(final String operation) {
+        return switch (operation) {
+            case "ADD_TAGS" -> AuditAction.ASSIGN;
+            case "REMOVE_TAGS" -> AuditAction.UNASSIGN;
+            case "ASSIGN_USER" -> AuditAction.ASSIGN;
+            case "DELETE" -> AuditAction.DELETE;
+            default -> AuditAction.UPDATE;
+        };
     }
 
     private String stringPayload(AssetBulkRequest request, String key) {
