@@ -218,7 +218,14 @@ public class SecurityConfig {
     @Bean
     CorsConfigurationSource corsConfigurationSource() {
         final CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(authProperties.cors().allowedOrigins());
+        configuration.setAllowedOrigins(
+                authProperties.cors().allowedOrigins().stream()
+                        .filter(origin -> !origin.contains("*")).toList()
+        );
+        configuration.setAllowedOriginPatterns(
+                authProperties.cors().allowedOrigins().stream()
+                        .filter(origin -> origin.contains("*")).toList()
+        );
         configuration.setAllowedMethods(ALLOWED_METHODS);
         configuration.setAllowedHeaders(ALLOWED_HEADERS);
         configuration.setExposedHeaders(List.of(HttpHeaders.AUTHORIZATION));
