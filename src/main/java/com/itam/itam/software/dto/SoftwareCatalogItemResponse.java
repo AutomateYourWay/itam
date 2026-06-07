@@ -16,5 +16,6 @@ public record SoftwareCatalogItemResponse(
         @JsonProperty("entitlement_count") int entitlementCount, SoftwareComplianceStatus status,
         @JsonProperty("expiring_soon") boolean expiringSoon,
         @JsonProperty("next_expiry_on") LocalDate nextExpiryOn,
-        @JsonProperty("last_discovered_at") Instant lastDiscoveredAt
+        @JsonProperty("last_discovered_at") Instant lastDiscoveredAt,
+        @JsonProperty("last_used_at") Instant lastUsedAt
 ) {}

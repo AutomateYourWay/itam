@@ -37,7 +37,10 @@ public record AgentInventoryRequest(
             @JsonProperty("ip_addresses") List<String> ipAddresses
     ) {}
 
-    public record InventorySoftware(String name, String version, String source) {}
+    public record InventorySoftware(
+            String name, String version, String source,
+            @JsonProperty("last_used_at") Instant lastUsedAt
+    ) {}
 
     public record InventoryUser(String username, @JsonProperty("is_admin") boolean isAdmin) {}
 

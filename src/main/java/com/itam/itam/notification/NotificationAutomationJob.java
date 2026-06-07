@@ -2,6 +2,8 @@ package com.itam.itam.notification;
 
 import com.itam.itam.agent.AgentDevice;
 import com.itam.itam.agent.AgentDeviceRepository;
+import com.itam.itam.agent.SoftwareInstallation;
+import com.itam.itam.agent.SoftwareInstallationRepository;
 import com.itam.itam.asset.Asset;
 import com.itam.itam.asset.AssetRepository;
 import com.itam.itam.common.tenant.TenantContext;
@@ -30,16 +32,20 @@ public class NotificationAutomationJob {
 
     private static final List<Integer> OFFLINE_THRESHOLDS = List.of(3, 7, 30);
     private static final List<Integer> EXPIRATION_THRESHOLDS = List.of(90, 30, 7);
+    private static final int UNUSED_SOFTWARE_THRESHOLD = 90;
     private static final String DEVICE_OFFLINE = "DEVICE_OFFLINE";
     private static final String WARRANTY_EXPIRING = "WARRANTY_EXPIRING";
     private static final String LICENSE_EXPIRING = "LICENSE_EXPIRING";
+    private static final String SOFTWARE_UNUSED = "SOFTWARE_UNUSED";
     private static final String AGENT_DEVICE_RESOURCE = "AGENT_DEVICE";
     private static final String ASSET_RESOURCE = "ASSET";
     private static final String LICENSE_RESOURCE = "LICENSE";
+    private static final String SOFTWARE_INSTALLATION_RESOURCE = "SOFTWARE_INSTALLATION";
 
     private final AgentDeviceRepository deviceRepository;
     private final AssetRepository assetRepository;
     private final SoftwareLicenseEntitlementRepository entitlementRepository;
+    private final SoftwareInstallationRepository installationRepository;
     private final SoftwareProductRepository productRepository;
     private final TenantRepository tenantRepository;
     private final PersistentNotificationService notificationService;
@@ -49,6 +55,7 @@ public class NotificationAutomationJob {
             final AgentDeviceRepository deviceRepository,
             final AssetRepository assetRepository,
             final SoftwareLicenseEntitlementRepository entitlementRepository,
+            final SoftwareInstallationRepository installationRepository,
             final SoftwareProductRepository productRepository,
             final TenantRepository tenantRepository,
             final PersistentNotificationService notificationService,
@@ -57,6 +64,7 @@ public class NotificationAutomationJob {
         this.deviceRepository = deviceRepository;
         this.assetRepository = assetRepository;
         this.entitlementRepository = entitlementRepository;
+        this.installationRepository = installationRepository;
         this.productRepository = productRepository;
         this.tenantRepository = tenantRepository;
         this.notificationService = notificationService;
@@ -83,6 +91,7 @@ public class NotificationAutomationJob {
                 createOfflineDeviceNotifications(now, notificationDate);
                 createWarrantyNotifications(notificationDate);
                 createLicenseNotifications(tenant, notificationDate);
+                createUnusedSoftwareNotifications(notificationDate);
             } finally {
                 TenantContext.clear();
             }
@@ -222,5 +231,27 @@ public class NotificationAutomationJob {
                 .findByTenantIdAndId(tenant.getId(), entitlement.getProductId());
         return product.map(SoftwareProduct::getName)
                 .orElse("Software entitlement " + entitlement.getId());
+    }
+
+    private void createUnusedSoftwareNotifications(final LocalDate notificationDate) {
+        final Instant unusedBefore = notificationDate.atStartOfDay(clock.getZone()).toInstant()
+                .minus(Duration.ofDays(UNUSED_SOFTWARE_THRESHOLD));
+        for (final SoftwareInstallation software : installationRepository
+                .findAllByTenantIdAndLastUsedAtBefore(
+                        TenantContext.requireTenantId(),
+                        unusedBefore
+                )) {
+            final long unusedDays = Duration.between(software.getLastUsedAt(), Instant.now(clock))
+                    .toDays();
+            notificationService.createGenerated(
+                    SOFTWARE_UNUSED,
+                    "Software unused for " + UNUSED_SOFTWARE_THRESHOLD + " days",
+                    software.getName() + " has not been used for " + unusedDays + " days.",
+                    SOFTWARE_INSTALLATION_RESOURCE,
+                    software.getId(),
+                    UNUSED_SOFTWARE_THRESHOLD,
+                    notificationDate
+            );
+        }
     }
 }

@@ -3,6 +3,7 @@ package com.itam.itam.agent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.UUID;
 
 /** Latest discovered software installation from an endpoint. */
@@ -23,7 +24,27 @@ public class SoftwareInstallation extends AgentTenantEntity {
 
     private String source;
 
+    private Instant lastUsedAt;
+
     protected SoftwareInstallation() {
+    }
+
+    public SoftwareInstallation(
+            UUID tenantId,
+            UUID deviceId,
+            UUID snapshotId,
+            String name,
+            String version,
+            String source,
+            Instant lastUsedAt
+    ) {
+        assignTenant(tenantId);
+        this.deviceId = deviceId;
+        this.snapshotId = snapshotId;
+        this.name = name;
+        this.version = version;
+        this.source = source;
+        this.lastUsedAt = lastUsedAt;
     }
 
     public SoftwareInstallation(
@@ -34,12 +55,7 @@ public class SoftwareInstallation extends AgentTenantEntity {
             String version,
             String source
     ) {
-        assignTenant(tenantId);
-        this.deviceId = deviceId;
-        this.snapshotId = snapshotId;
-        this.name = name;
-        this.version = version;
-        this.source = source;
+        this(tenantId, deviceId, snapshotId, name, version, source, null);
     }
 
     public UUID getDeviceId() {
@@ -56,5 +72,9 @@ public class SoftwareInstallation extends AgentTenantEntity {
 
     public String getSource() {
         return source;
+    }
+
+    public Instant getLastUsedAt() {
+        return lastUsedAt;
     }
 }

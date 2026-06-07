@@ -684,7 +684,8 @@ public class AgentService {
                                 snapshotId,
                                 software.name(),
                                 software.version(),
-                                software.source()
+                                software.source(),
+                                software.lastUsedAt()
                         )
                 )
         );

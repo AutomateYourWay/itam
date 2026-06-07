@@ -15,12 +15,34 @@ public interface SoftwareInstallationRepository extends JpaRepository<SoftwareIn
             UUID deviceId
     );
 
+    List<SoftwareInstallation> findAllByTenantIdAndLastUsedAtBefore(
+            UUID tenantId,
+            java.time.Instant lastUsedBefore
+    );
+
+    @Query("""
+            select lower(trim(s.name)) as normalizedName,
+                   count(s.id) as installCount
+            from SoftwareInstallation s
+            where s.tenantId = :tenantId
+              and s.name is not null
+              and s.name <> ''
+              and s.lastUsedAt is not null
+              and s.lastUsedAt < :lastUsedBefore
+            group by lower(trim(s.name))
+            """)
+    List<StaleSoftwareSummary> summarizeStaleByTenantId(
+            @Param("tenantId") final UUID tenantId,
+            @Param("lastUsedBefore") final java.time.Instant lastUsedBefore
+    );
+
     @Query("""
             select lower(trim(s.name)) as normalizedName,
                    min(s.name) as name,
                    count(s.id) as installCount,
                    count(distinct s.deviceId) as deviceCount,
-                   max(s.updatedAt) as lastDiscoveredAt
+                   max(s.updatedAt) as lastDiscoveredAt,
+                   max(s.lastUsedAt) as lastUsedAt
             from SoftwareInstallation s
             where s.tenantId = :tenantId
               and s.name is not null
@@ -41,5 +63,14 @@ public interface SoftwareInstallationRepository extends JpaRepository<SoftwareIn
         Long getDeviceCount();
 
         java.time.Instant getLastDiscoveredAt();
+
+        java.time.Instant getLastUsedAt();
+    }
+
+    interface StaleSoftwareSummary {
+
+        String getNormalizedName();
+
+        Long getInstallCount();
     }
 }

@@ -39,7 +39,8 @@ public class SoftwareServiceImpl implements SoftwareService {
     private final Clock clock;
 
     private record DiscoveryRollup(
-            String name, long installCount, long deviceCount, java.time.Instant lastDiscoveredAt
+            String name, long installCount, long deviceCount, java.time.Instant lastDiscoveredAt,
+            java.time.Instant lastUsedAt
     ) {
 
         DiscoveryRollup merge(final SoftwareInstallationSummary discovery) {
@@ -47,7 +48,8 @@ public class SoftwareServiceImpl implements SoftwareService {
                     name,
                     installCount + nullSafe(discovery.getInstallCount()),
                     deviceCount + nullSafe(discovery.getDeviceCount()),
-                    latest(lastDiscoveredAt, discovery.getLastDiscoveredAt())
+                    latest(lastDiscoveredAt, discovery.getLastDiscoveredAt()),
+                    latest(lastUsedAt, discovery.getLastUsedAt())
             );
         }
     }
@@ -268,7 +270,8 @@ public class SoftwareServiceImpl implements SoftwareService {
                 status(discoveredInstalls, entitledQuantity),
                 expiringSoon,
                 nextExpiryOn,
-                discovery == null ? null : discovery.lastDiscoveredAt()
+                discovery == null ? null : discovery.lastDiscoveredAt(),
+                discovery == null ? null : discovery.lastUsedAt()
         );
     }
 
@@ -403,7 +406,8 @@ public class SoftwareServiceImpl implements SoftwareService {
                                     discovery.getName(),
                                     nullSafe(discovery.getInstallCount()),
                                     nullSafe(discovery.getDeviceCount()),
-                                    discovery.getLastDiscoveredAt()
+                                    discovery.getLastDiscoveredAt(),
+                                    discovery.getLastUsedAt()
                             )
                             : existing.merge(discovery)
             );
