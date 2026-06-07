@@ -16,6 +16,7 @@ import com.itam.itam.software.dto.SoftwareLicenseEntitlementResponse;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -36,6 +37,20 @@ public class SoftwareServiceImpl implements SoftwareService {
     private final SoftwareInstallationRepository installationRepository;
     private final AuditLogService auditLogService;
     private final Clock clock;
+
+    private record DiscoveryRollup(
+            String name, long installCount, long deviceCount, java.time.Instant lastDiscoveredAt
+    ) {
+
+        DiscoveryRollup merge(final SoftwareInstallationSummary discovery) {
+            return new DiscoveryRollup(
+                    name,
+                    installCount + nullSafe(discovery.getInstallCount()),
+                    deviceCount + nullSafe(discovery.getDeviceCount()),
+                    latest(lastDiscoveredAt, discovery.getLastDiscoveredAt())
+            );
+        }
+    }
 
     public SoftwareServiceImpl(
             final SoftwareProductRepository productRepository,
@@ -182,19 +197,12 @@ public class SoftwareServiceImpl implements SoftwareService {
     private List<SoftwareCatalogItemResponse> catalogItems(final UUID tenantId) {
         final List<SoftwareInstallationSummary> discoveries = installationRepository
                 .summarizeByTenantId(tenantId);
-        reconcileDiscoveredCatalog(tenantId, discoveries);
+        final Map<String, DiscoveryRollup> discoveriesByKey = rollupDiscoveries(discoveries);
+        mergeDuplicateProducts(tenantId);
+        reconcileDiscoveredCatalog(tenantId, discoveriesByKey);
 
         final List<SoftwareProduct> products = productRepository
                 .findAllByTenantIdOrderByNameAsc(tenantId);
-        final Map<String, SoftwareInstallationSummary> discoveriesByKey = discoveries.stream()
-                .collect(
-                        Collectors.toMap(
-                                discovery -> SoftwareProductNormalizer
-                                        .discoveredKey(discovery.getName()),
-                                Function.identity(),
-                                (left, right) -> left
-                        )
-                );
         final List<SoftwareLicenseEntitlement> entitlements = entitlementRepository
                 .findAllByTenantIdOrderByCreatedAtDesc(tenantId);
         final Map<UUID, List<SoftwareLicenseEntitlement>> entitlementsByProductId = entitlements
@@ -212,7 +220,7 @@ public class SoftwareServiceImpl implements SoftwareService {
                 .map(
                         product -> catalogItem(
                                 product,
-                                discoveriesByKey.get(product.getNormalizedKey()),
+                                discoveriesByKey.get(canonicalKey(product)),
                                 entitlementsByProductId.getOrDefault(product.getId(), List.of()),
                                 activeQuantityByProductId.getOrDefault(product.getId(), 0L),
                                 today
@@ -222,33 +230,26 @@ public class SoftwareServiceImpl implements SoftwareService {
 
     private void reconcileDiscoveredCatalog(
             final UUID tenantId,
-            final List<SoftwareInstallationSummary> discoveries
+            final Map<String, DiscoveryRollup> discoveriesByKey
     ) {
         final Map<String, SoftwareProduct> existingByKey = productRepository
                 .findAllByTenantIdOrderByNameAsc(tenantId).stream()
-                .collect(Collectors.toMap(SoftwareProduct::getNormalizedKey, Function.identity()));
-        discoveries.stream().filter(
-                discovery -> !existingByKey
-                        .containsKey(SoftwareProductNormalizer.discoveredKey(discovery.getName()))
-        ).map(
-                discovery -> new SoftwareProduct(
-                        null,
-                        discovery.getName(),
-                        null,
-                        SoftwareProductNormalizer.discoveredKey(discovery.getName())
-                )
-        ).forEach(productRepository::save);
+                .collect(Collectors.toMap(this::canonicalKey, Function.identity()));
+        discoveriesByKey.entrySet().stream().filter(
+                entry -> !existingByKey.containsKey(entry.getKey())
+        ).map(entry -> new SoftwareProduct(null, entry.getValue().name(), null, entry.getKey()))
+                .forEach(productRepository::save);
     }
 
     private SoftwareCatalogItemResponse catalogItem(
             final SoftwareProduct product,
-            final SoftwareInstallationSummary discovery,
+            final DiscoveryRollup discovery,
             final List<SoftwareLicenseEntitlement> entitlements,
             final long entitledQuantity,
             final LocalDate today
     ) {
-        final long discoveredInstalls = discovery == null ? 0L : discovery.getInstallCount();
-        final long installedDevices = discovery == null ? 0L : discovery.getDeviceCount();
+        final long discoveredInstalls = discovery == null ? 0L : discovery.installCount();
+        final long installedDevices = discovery == null ? 0L : discovery.deviceCount();
         final LocalDate nextExpiryOn = entitlements.stream()
                 .map(SoftwareLicenseEntitlement::getExpiresOn)
                 .filter(expiresOn -> expiresOn != null && !expiresOn.isBefore(today))
@@ -267,7 +268,7 @@ public class SoftwareServiceImpl implements SoftwareService {
                 status(discoveredInstalls, entitledQuantity),
                 expiringSoon,
                 nextExpiryOn,
-                discovery == null ? null : discovery.getLastDiscoveredAt()
+                discovery == null ? null : discovery.lastDiscoveredAt()
         );
     }
 
@@ -312,6 +313,7 @@ public class SoftwareServiceImpl implements SoftwareService {
             final UUID tenantId,
             final SoftwareLicenseEntitlementRequest request
     ) {
+        mergeDuplicateProducts(tenantId);
         if (request.productId() != null) {
             final SoftwareProduct product = requireProduct(tenantId, request.productId());
             product.update(request.publisher(), request.productName(), request.edition());
@@ -319,7 +321,8 @@ public class SoftwareServiceImpl implements SoftwareService {
         }
         final String normalizedKey = SoftwareProductNormalizer
                 .normalizedKey(request.publisher(), request.productName(), request.edition());
-        return productRepository.findByTenantIdAndNormalizedKey(tenantId, normalizedKey)
+        return productRepository.findAllByTenantIdOrderByNameAsc(tenantId).stream()
+                .filter(product -> canonicalKey(product).equals(normalizedKey)).findFirst()
                 .map(product -> {
                     product.update(request.publisher(), request.productName(), request.edition());
                     return product;
@@ -333,6 +336,101 @@ public class SoftwareServiceImpl implements SoftwareService {
                                 )
                         )
                 );
+    }
+
+    private void mergeDuplicateProducts(final UUID tenantId) {
+        final Map<String, List<SoftwareProduct>> productsByCanonicalKey = productRepository
+                .findAllByTenantIdOrderByNameAsc(tenantId).stream().collect(
+                        Collectors.groupingBy(
+                                this::canonicalKey,
+                                LinkedHashMap::new,
+                                Collectors.toList()
+                        )
+                );
+        final List<SoftwareLicenseEntitlement> entitlements = entitlementRepository
+                .findAllByTenantIdOrderByCreatedAtDesc(tenantId);
+        for (final Map.Entry<String, List<SoftwareProduct>> entry : productsByCanonicalKey
+                .entrySet()) {
+            final List<SoftwareProduct> products = entry.getValue();
+            if (products.isEmpty()) {
+                continue;
+            }
+            final SoftwareProduct survivor = products.stream()
+                    .filter(product -> product.getNormalizedKey().equals(entry.getKey()))
+                    .findFirst().orElse(products.getFirst());
+            products.stream().filter(product -> !product.getId().equals(survivor.getId()))
+                    .forEach(duplicate -> {
+                        entitlements.stream().filter(
+                                entitlement -> entitlement.getProductId().equals(duplicate.getId())
+                        ).forEach(entitlement -> moveEntitlement(entitlement, survivor.getId()));
+                        productRepository.delete(duplicate);
+                    });
+            if (!survivor.getNormalizedKey().equals(entry.getKey())) {
+                survivor.update(survivor.getPublisher(), survivor.getName(), survivor.getEdition());
+            }
+        }
+    }
+
+    private void moveEntitlement(
+            final SoftwareLicenseEntitlement entitlement,
+            final UUID productId
+    ) {
+        entitlement.update(
+                productId,
+                entitlement.getLicenseMetric(),
+                entitlement.getQuantity(),
+                entitlement.getContractNumber(),
+                entitlement.getStartsOn(),
+                entitlement.getExpiresOn(),
+                entitlement.getRenewalNoticeOn(),
+                entitlement.getCostAmount(),
+                entitlement.getCostCurrency(),
+                entitlement.getOwner(),
+                entitlement.getNotes()
+        );
+    }
+
+    private Map<String, DiscoveryRollup> rollupDiscoveries(
+            final List<SoftwareInstallationSummary> discoveries
+    ) {
+        final Map<String, DiscoveryRollup> discoveriesByKey = new LinkedHashMap<>();
+        discoveries.forEach(discovery -> {
+            final String key = SoftwareProductNormalizer.discoveredKey(discovery.getName());
+            discoveriesByKey.compute(
+                    key,
+                    (ignored, existing) -> existing == null
+                            ? new DiscoveryRollup(
+                                    discovery.getName(),
+                                    nullSafe(discovery.getInstallCount()),
+                                    nullSafe(discovery.getDeviceCount()),
+                                    discovery.getLastDiscoveredAt()
+                            )
+                            : existing.merge(discovery)
+            );
+        });
+        return discoveriesByKey;
+    }
+
+    private String canonicalKey(final SoftwareProduct product) {
+        return SoftwareProductNormalizer
+                .normalizedKey(product.getPublisher(), product.getName(), product.getEdition());
+    }
+
+    private static long nullSafe(final Long value) {
+        return value == null ? 0L : value;
+    }
+
+    private static java.time.Instant latest(
+            final java.time.Instant left,
+            final java.time.Instant right
+    ) {
+        if (left == null) {
+            return right;
+        }
+        if (right == null) {
+            return left;
+        }
+        return left.isAfter(right) ? left : right;
     }
 
     private void apply(

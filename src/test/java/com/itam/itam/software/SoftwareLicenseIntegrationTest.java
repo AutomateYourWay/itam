@@ -32,6 +32,9 @@ class SoftwareLicenseIntegrationTest {
     private SoftwareInstallationRepository softwareInstallationRepository;
 
     @Autowired
+    private SoftwareProductRepository softwareProductRepository;
+
+    @Autowired
     private TenantRepository tenantRepository;
 
     private Tenant tenant;
@@ -109,14 +112,118 @@ class SoftwareLicenseIntegrationTest {
         assertThat(compliantSummary.compliantCount()).isEqualTo(1);
     }
 
+    @Test
+    void entitlementCreatedAfterDiscoveryUsesExistingAliasProduct() {
+        softwareInstallationRepository.save(
+                new SoftwareInstallation(
+                        tenant.getId(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "VS Code",
+                        "1.100",
+                        "applications"
+                )
+        );
+
+        assertThat(softwareService.catalog()).hasSize(1);
+        softwareService.createEntitlement(
+                request("Microsoft", "Visual Studio Code", 1, LocalDate.now().plusDays(90))
+        );
+
+        final SoftwareComplianceSummaryResponse summary = softwareService.complianceSummary();
+        final SoftwareCatalogItemResponse product = onlyProduct(summary);
+        assertThat(product.productName()).isEqualTo("Visual Studio Code");
+        assertThat(product.discoveredInstalls()).isEqualTo(1);
+        assertThat(product.entitledQuantity()).isEqualTo(1);
+        assertThat(product.status()).isEqualTo(SoftwareComplianceStatus.COMPLIANT);
+    }
+
+    @Test
+    void discoveryCreatedAfterEntitlementUsesExistingAliasProduct() {
+        softwareService.createEntitlement(
+                request("Microsoft", "Visual Studio Code", 1, LocalDate.now().plusDays(90))
+        );
+        softwareInstallationRepository.save(
+                new SoftwareInstallation(
+                        tenant.getId(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "VS Code",
+                        "1.100",
+                        "applications"
+                )
+        );
+
+        final SoftwareComplianceSummaryResponse summary = softwareService.complianceSummary();
+        final SoftwareCatalogItemResponse product = onlyProduct(summary);
+        assertThat(product.productName()).isEqualTo("Visual Studio Code");
+        assertThat(product.discoveredInstalls()).isEqualTo(1);
+        assertThat(product.entitledQuantity()).isEqualTo(1);
+        assertThat(product.status()).isEqualTo(SoftwareComplianceStatus.COMPLIANT);
+    }
+
+    @Test
+    void catalogRepairsExistingAliasDuplicateProducts() {
+        final SoftwareProduct discoveredProduct = softwareProductRepository
+                .save(new SoftwareProduct(null, "VS Code", null, "vs code|"));
+        final SoftwareProduct entitledProduct = softwareProductRepository.save(
+                new SoftwareProduct("Microsoft", "Visual Studio Code", null, "visual studio code|")
+        );
+        softwareService.createEntitlement(
+                new SoftwareLicenseEntitlementRequest(
+                        entitledProduct.getId(),
+                        "Microsoft",
+                        "Visual Studio Code",
+                        null,
+                        LicenseMetric.DEVICE,
+                        1,
+                        "SAM-2026-002",
+                        LocalDate.now().minusDays(1),
+                        LocalDate.now().plusDays(90),
+                        null,
+                        null,
+                        "USD",
+                        "IT Operations",
+                        null
+                )
+        );
+        softwareInstallationRepository.save(
+                new SoftwareInstallation(
+                        tenant.getId(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        discoveredProduct.getName(),
+                        "1.100",
+                        "applications"
+                )
+        );
+
+        final SoftwareComplianceSummaryResponse summary = softwareService.complianceSummary();
+        final SoftwareCatalogItemResponse product = onlyProduct(summary);
+        assertThat(product.productName()).isEqualTo("Visual Studio Code");
+        assertThat(product.discoveredInstalls()).isEqualTo(1);
+        assertThat(product.entitledQuantity()).isEqualTo(1);
+        assertThat(softwareProductRepository.findAllByTenantIdOrderByNameAsc(tenant.getId()))
+                .hasSize(1);
+    }
+
     private SoftwareLicenseEntitlementRequest request(
+            final int quantity,
+            final LocalDate expiresOn
+    ) {
+        return request("Google", "Google Chrome", quantity, expiresOn);
+    }
+
+    private SoftwareLicenseEntitlementRequest request(
+            final String publisher,
+            final String productName,
             final int quantity,
             final LocalDate expiresOn
     ) {
         return new SoftwareLicenseEntitlementRequest(
                 null,
-                "Google",
-                "Google Chrome",
+                publisher,
+                productName,
                 null,
                 LicenseMetric.DEVICE,
                 quantity,
