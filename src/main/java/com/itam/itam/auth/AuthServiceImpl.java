@@ -52,6 +52,11 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public SignInResponse signIn(final SignInRequest request) {
+        return signInSession(request).response();
+    }
+
+    @Override
+    public AuthSession signInSession(final SignInRequest request) {
         final Tenant tenant = tenantRepository.findBySubdomainIgnoreCase(request.subdomain())
                 .orElseThrow(() -> new AuthenticationFailedException(INVALID_CREDENTIALS));
         if (tenant.getStatus() != TenantStatus.ACTIVE) {
@@ -65,7 +70,6 @@ public class AuthServiceImpl implements AuthService {
                     .orElseThrow(() -> new AuthenticationFailedException(INVALID_CREDENTIALS));
             ensureCanSignIn(user, request.password());
             ensureMfaSatisfied(user, request.mfaCode());
-            final TokenIssue tokenIssue = jwtService.issueAccessToken(user);
             auditLogService.logUser(
                     tenant.getId(),
                     user.getId(),
@@ -76,12 +80,31 @@ public class AuthServiceImpl implements AuthService {
                     null,
                     java.util.Map.of("email", user.getEmail())
             );
-            return new SignInResponse(
-                    BEARER_TOKEN_TYPE,
-                    tokenIssue.token(),
-                    tokenIssue.expiresAt(),
-                    UserResponse.from(user)
+            return createAuthSession(user);
+        } finally {
+            previousTenant.ifPresentOrElse(TenantContext::setTenant, TenantContext::clear);
+        }
+    }
+
+    @Override
+    public AuthSession refreshSession(final AuthenticatedUser authenticatedUser) {
+        final Tenant tenant = tenantRepository.findById(authenticatedUser.tenantId()).orElseThrow(
+                () -> new AuthenticationFailedException("Refresh session is no longer valid")
+        );
+        if (tenant.getStatus() != TenantStatus.ACTIVE) {
+            throw new AuthenticationFailedException("Refresh session is no longer valid");
+        }
+
+        final java.util.Optional<Tenant> previousTenant = TenantContext.getTenant();
+        try {
+            TenantContext.setTenant(tenant);
+            final User user = userRepository.findById(authenticatedUser.userId()).orElseThrow(
+                    () -> new AuthenticationFailedException("Refresh session is no longer valid")
             );
+            if (user.getStatus() != UserStatus.ACTIVE) {
+                throw new AuthenticationFailedException("Refresh session is no longer valid");
+            }
+            return createAuthSession(user);
         } finally {
             previousTenant.ifPresentOrElse(TenantContext::setTenant, TenantContext::clear);
         }
@@ -125,5 +148,19 @@ public class AuthServiceImpl implements AuthService {
         if (!mfaService.verifyCode(user, code)) {
             throw new AuthenticationFailedException("Invalid MFA code");
         }
+    }
+
+    private AuthSession createAuthSession(final User user) {
+        final TokenIssue accessTokenIssue = jwtService.issueAccessToken(user);
+        final TokenIssue refreshTokenIssue = jwtService.issueRefreshToken(user);
+        return new AuthSession(
+                new SignInResponse(
+                        BEARER_TOKEN_TYPE,
+                        accessTokenIssue.token(),
+                        accessTokenIssue.expiresAt(),
+                        UserResponse.from(user)
+                ),
+                refreshTokenIssue.token()
+        );
     }
 }

@@ -95,6 +95,7 @@ public class SecurityConfig {
                         auth -> auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                                 .requestMatchers(
                                         "/v1/auth/sign-in",
+                                        "/v1/auth/refresh",
                                         "/v1/auth/sign-out",
                                         "/v1/tenants/signup",
                                         "/agents/enroll"

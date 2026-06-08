@@ -6,6 +6,7 @@ import com.itam.itam.common.response.ApiResponse;
 import com.itam.itam.user.dto.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,13 +24,16 @@ public class AuthController {
 
     private final AuthService authService;
     private final AuthCookieService authCookieService;
+    private final JwtService jwtService;
 
     public AuthController(
             final AuthService authService,
-            final AuthCookieService authCookieService
+            final AuthCookieService authCookieService,
+            final JwtService jwtService
     ) {
         this.authService = authService;
         this.authCookieService = authCookieService;
+        this.jwtService = jwtService;
     }
 
     /** Authenticates credentials and returns a short-lived JWT bearer token. */
@@ -39,9 +43,24 @@ public class AuthController {
             @Valid @RequestBody final SignInRequest request,
             final HttpServletResponse response
     ) {
-        final SignInResponse signInResponse = authService.signIn(request);
-        authCookieService.addAuthCookie(response, signInResponse.accessToken());
-        return ApiResponse.success(signInResponse);
+        final AuthSession authSession = authService.signInSession(request);
+        writeSessionCookies(response, authSession);
+        return ApiResponse.success(authSession.response());
+    }
+
+    /** Renews the short-lived bearer token from the httpOnly refresh cookie. */
+    @PostMapping("/refresh")
+    @Operation(summary = "Refresh session")
+    public ApiResponse<SignInResponse> refresh(
+            final HttpServletRequest request,
+            final HttpServletResponse response
+    ) {
+        final String refreshToken = authCookieService.readRefreshToken(request)
+                .orElseThrow(() -> new AuthenticationFailedException("Refresh session is missing"));
+        final AuthSession authSession = authService
+                .refreshSession(jwtService.parseRefreshToken(refreshToken));
+        writeSessionCookies(response, authSession);
+        return ApiResponse.success(authSession.response());
     }
 
     /** Clears the browser auth cookie and confirms sign-out. */
@@ -59,5 +78,13 @@ public class AuthController {
             @AuthenticationPrincipal final AuthenticatedUser authenticatedUser
     ) {
         return ApiResponse.success(authService.currentUser(authenticatedUser));
+    }
+
+    private void writeSessionCookies(
+            final HttpServletResponse response,
+            final AuthSession authSession
+    ) {
+        authCookieService.addAuthCookie(response, authSession.response().accessToken());
+        authCookieService.addRefreshCookie(response, authSession.refreshToken());
     }
 }

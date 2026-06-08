@@ -32,6 +32,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String PERMISSION_PREFIX = "PERMISSION_";
     private static final String SIGN_IN_PATH = "/v1/auth/sign-in";
     private static final String SIGN_OUT_PATH = "/v1/auth/sign-out";
+    private static final String REFRESH_PATH = "/v1/auth/refresh";
     private static final String TENANT_SIGNUP_PATH = "/v1/tenants/signup";
     private static final String AGENT_PATH_PREFIX = "/agents/";
 
@@ -87,7 +88,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(final HttpServletRequest request) {
         final String servletPath = request.getServletPath();
         return SIGN_IN_PATH.equals(servletPath) || SIGN_OUT_PATH.equals(servletPath)
-                || TENANT_SIGNUP_PATH.equals(servletPath)
+                || REFRESH_PATH.equals(servletPath) || TENANT_SIGNUP_PATH.equals(servletPath)
                 || servletPath.startsWith(AGENT_PATH_PREFIX);
     }
 

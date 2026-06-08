@@ -151,6 +151,27 @@ class AuthServiceIntegrationTest {
         assertThat(setCookie).contains("HttpOnly");
         assertThat(setCookie).contains("Path=/");
         assertThat(setCookie).contains("SameSite=Lax");
+        assertThat(response.headers().allValues("Set-Cookie"))
+                .anySatisfy(cookie -> assertThat(cookie).contains("ITAM_AUTH_REFRESH="));
+    }
+
+    @Test
+    void refresh_whenRefreshCookieIsPresent_returnsFreshBearerTokenAndCookies() {
+        final TenantSignupResponse signup = signupTenantAdmin();
+        final HttpResponse<String> signInResponse = signInOverHttp(signup);
+        final String refreshCookie = responseCookieValue(signInResponse, "ITAM_AUTH_REFRESH");
+        final HttpRequest request = HttpRequest.newBuilder().uri(apiUri("/v1/auth/refresh"))
+                .header("Cookie", refreshCookie).POST(HttpRequest.BodyPublishers.noBody()).build();
+
+        final HttpResponse<String> response = send(request);
+
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.body()).contains("\"accessToken\"");
+        assertThat(response.body()).contains("\"email\":\"owner-auth@example.test\"");
+        assertThat(response.headers().allValues("Set-Cookie"))
+                .anySatisfy(cookie -> assertThat(cookie).contains("ITAM_AUTH="));
+        assertThat(response.headers().allValues("Set-Cookie"))
+                .anySatisfy(cookie -> assertThat(cookie).contains("ITAM_AUTH_REFRESH="));
     }
 
     @Test
@@ -324,6 +345,16 @@ class AuthServiceIntegrationTest {
 
     private String cookieHeaderValue(final String setCookie) {
         return setCookie.substring(0, setCookie.indexOf(';'));
+    }
+
+    private String responseCookieValue(
+            final HttpResponse<String> response,
+            final String cookieName
+    ) {
+        return response.headers().allValues("Set-Cookie").stream()
+                .filter(value -> value.startsWith(cookieName + "=")).findFirst()
+                .map(this::cookieHeaderValue)
+                .orElseThrow(() -> new AssertionError("Missing cookie: " + cookieName));
     }
 
     private List<String> values(final HttpResponse<String> response, final String headerName) {

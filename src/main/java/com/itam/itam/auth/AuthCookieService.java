@@ -24,7 +24,15 @@ public class AuthCookieService {
     public void addAuthCookie(final HttpServletResponse response, final String token) {
         response.addHeader(
                 HttpHeaders.SET_COOKIE,
-                cookieBuilder(token, maxAge()).build().toString()
+                cookieBuilder(cookieName(), token, maxAge()).build().toString()
+        );
+    }
+
+    /** Adds the longer-lived refresh token used to renew browser sessions. */
+    public void addRefreshCookie(final HttpServletResponse response, final String token) {
+        response.addHeader(
+                HttpHeaders.SET_COOKIE,
+                cookieBuilder(refreshCookieName(), token, maxAge()).build().toString()
         );
     }
 
@@ -32,7 +40,11 @@ public class AuthCookieService {
     public void clearAuthCookie(final HttpServletResponse response) {
         response.addHeader(
                 HttpHeaders.SET_COOKIE,
-                cookieBuilder("", Duration.ZERO).build().toString()
+                cookieBuilder(cookieName(), "", Duration.ZERO).build().toString()
+        );
+        response.addHeader(
+                HttpHeaders.SET_COOKIE,
+                cookieBuilder(refreshCookieName(), "", Duration.ZERO).build().toString()
         );
     }
 
@@ -47,14 +59,26 @@ public class AuthCookieService {
                 .findFirst();
     }
 
+    /** Reads the refresh token from the browser cookie when one is present. */
+    public Optional<String> readRefreshToken(final HttpServletRequest request) {
+        final Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return Optional.empty();
+        }
+        return Arrays.stream(cookies).filter(cookie -> refreshCookieName().equals(cookie.getName()))
+                .map(Cookie::getValue).filter(value -> value != null && !value.isBlank())
+                .findFirst();
+    }
+
     private ResponseCookie.ResponseCookieBuilder cookieBuilder(
+            final String name,
             final String value,
             final Duration maxAge
     ) {
         final AuthProperties.BrowserCookie cookie = authProperties.cookie();
-        final ResponseCookie.ResponseCookieBuilder builder = ResponseCookie
-                .from(cookie.name(), value).httpOnly(true).secure(cookie.secure())
-                .sameSite(cookie.sameSite()).path(cookie.path()).maxAge(maxAge);
+        final ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(name, value)
+                .httpOnly(true).secure(cookie.secure()).sameSite(cookie.sameSite())
+                .path(cookie.path()).maxAge(maxAge);
         if (cookie.domain() != null && !cookie.domain().isBlank()) {
             builder.domain(cookie.domain());
         }
@@ -63,6 +87,10 @@ public class AuthCookieService {
 
     private String cookieName() {
         return authProperties.cookie().name();
+    }
+
+    private String refreshCookieName() {
+        return cookieName() + "_REFRESH";
     }
 
     private Duration maxAge() {
