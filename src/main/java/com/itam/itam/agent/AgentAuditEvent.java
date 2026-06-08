@@ -35,4 +35,20 @@ public class AgentAuditEvent extends AgentTenantEntity {
         this.eventType = eventType;
         this.detailJson = detailJson;
     }
+
+    public UUID getDeviceId() {
+        return deviceId;
+    }
+
+    public UUID getActorUserId() {
+        return actorUserId;
+    }
+
+    public String getEventType() {
+        return eventType;
+    }
+
+    public String getDetailJson() {
+        return detailJson;
+    }
 }

@@ -84,4 +84,8 @@ public class AgentEnrollmentToken extends AgentTenantEntity {
     public void markUsed() {
         usedCount++;
     }
+
+    public void revoke(final Instant revokedAt) {
+        this.revokedAt = revokedAt;
+    }
 }

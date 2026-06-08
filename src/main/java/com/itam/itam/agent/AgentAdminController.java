@@ -5,6 +5,9 @@ import com.itam.itam.agent.dto.AgentCommandEnvelope;
 import com.itam.itam.agent.dto.AgentDeviceResponse;
 import com.itam.itam.agent.dto.AgentLogEntryResponse;
 import com.itam.itam.agent.dto.AgentPolicyDto;
+import com.itam.itam.agent.dto.DeviceReadinessResponse;
+import com.itam.itam.agent.dto.DeviceTimelineItemResponse;
+import com.itam.itam.agent.dto.EnrollmentEventResponse;
 import com.itam.itam.agent.dto.EnrollmentTokenCreateRequest;
 import com.itam.itam.agent.dto.EnrollmentTokenResponse;
 import com.itam.itam.agent.dto.InventorySnapshotResponse;
@@ -55,6 +58,19 @@ public class AgentAdminController {
         return ApiResponse.success(agentService.listEnrollmentTokens());
     }
 
+    @PostMapping("/agent-enrollment-tokens/{tokenId}/revoke")
+    public ApiResponse<EnrollmentTokenResponse> revokeEnrollmentToken(
+            @PathVariable UUID tokenId,
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return ApiResponse.success(agentService.revokeEnrollmentToken(tokenId, user));
+    }
+
+    @GetMapping("/enrollment-events")
+    public ApiResponse<List<EnrollmentEventResponse>> listEnrollmentEvents() {
+        return ApiResponse.success(agentService.listEnrollmentEvents());
+    }
+
     @GetMapping("/agent-devices")
     public ApiResponse<List<AgentDeviceResponse>> listDevices() {
         return ApiResponse.success(agentService.listDevices());
@@ -63,6 +79,18 @@ public class AgentAdminController {
     @GetMapping("/agent-devices/{deviceId}")
     public ApiResponse<AgentDeviceResponse> getDevice(@PathVariable UUID deviceId) {
         return ApiResponse.success(agentService.getDevice(deviceId));
+    }
+
+    @GetMapping("/agent-devices/{deviceId}/readiness")
+    public ApiResponse<DeviceReadinessResponse> getDeviceReadiness(@PathVariable UUID deviceId) {
+        return ApiResponse.success(agentService.getDeviceReadiness(deviceId));
+    }
+
+    @GetMapping("/agent-devices/{deviceId}/timeline")
+    public ApiResponse<List<DeviceTimelineItemResponse>> listDeviceTimeline(
+            @PathVariable UUID deviceId
+    ) {
+        return ApiResponse.success(agentService.listDeviceTimeline(deviceId));
     }
 
     @GetMapping("/assets/{assetId}/agent")
@@ -111,6 +139,11 @@ public class AgentAdminController {
 
     @GetMapping("/agent-devices/{deviceId}/policy")
     public ApiResponse<AgentPolicyDto> getDevicePolicy(@PathVariable UUID deviceId) {
+        return ApiResponse.success(agentService.getDevicePolicy(deviceId));
+    }
+
+    @GetMapping("/agent-devices/{deviceId}/effective-policy")
+    public ApiResponse<AgentPolicyDto> getEffectivePolicy(@PathVariable UUID deviceId) {
         return ApiResponse.success(agentService.getDevicePolicy(deviceId));
     }
 

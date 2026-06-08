@@ -13,6 +13,9 @@ import com.itam.itam.agent.dto.AgentLogEntryResponse;
 import com.itam.itam.agent.dto.AgentLogsRequest;
 import com.itam.itam.agent.dto.AgentPolicyDto;
 import com.itam.itam.agent.dto.CommandPayloadDto;
+import com.itam.itam.agent.dto.DeviceReadinessResponse;
+import com.itam.itam.agent.dto.DeviceTimelineItemResponse;
+import com.itam.itam.agent.dto.EnrollmentEventResponse;
 import com.itam.itam.agent.dto.EnrollmentTokenCreateRequest;
 import com.itam.itam.agent.dto.EnrollmentTokenResponse;
 import com.itam.itam.agent.dto.InventorySnapshotResponse;
@@ -170,6 +173,31 @@ public class AgentService {
         UUID tenantId = TenantContext.requireTenantId();
         return enrollmentTokenRepository.findAllByTenantIdOrderByCreatedAtDesc(tenantId).stream()
                 .map(token -> EnrollmentTokenResponse.from(token, null)).toList();
+    }
+
+    @Transactional
+    public EnrollmentTokenResponse revokeEnrollmentToken(
+            final UUID tokenId,
+            final AuthenticatedUser user
+    ) {
+        final UUID tenantId = TenantContext.requireTenantId();
+        final AgentEnrollmentToken token = enrollmentTokenRepository.findById(tokenId).filter(
+                item -> tenantId.equals(item.getTenantId())
+        ).orElseThrow(
+                () -> new ResourceNotFoundException("Enrollment token not found: " + tokenId)
+        );
+        token.revoke(Instant.now(clock));
+        audit(tenantId, null, user.userId(), "enrollment_token.revoked", "{}");
+        return EnrollmentTokenResponse.from(token, null);
+    }
+
+    public List<EnrollmentEventResponse> listEnrollmentEvents() {
+        final UUID tenantId = TenantContext.requireTenantId();
+        return auditEventRepository.findTop100ByTenantIdOrderByCreatedAtDesc(tenantId).stream()
+                .filter(
+                        event -> event.getEventType().startsWith("agent.")
+                                || event.getEventType().startsWith("enrollment_token.")
+                ).map(EnrollmentEventResponse::from).toList();
     }
 
     @Transactional
@@ -519,6 +547,20 @@ public class AgentService {
     public AgentDeviceResponse getDevice(UUID deviceId) {
         return AgentDeviceResponse
                 .from(requireAdminDevice(TenantContext.requireTenantId(), deviceId));
+    }
+
+    public DeviceReadinessResponse getDeviceReadiness(final UUID deviceId) {
+        final UUID tenantId = TenantContext.requireTenantId();
+        return DeviceReadinessResponse
+                .from(requireAdminDevice(tenantId, deviceId), Instant.now(clock));
+    }
+
+    public List<DeviceTimelineItemResponse> listDeviceTimeline(final UUID deviceId) {
+        final UUID tenantId = TenantContext.requireTenantId();
+        requireAdminDevice(tenantId, deviceId);
+        return auditEventRepository
+                .findTop100ByTenantIdAndDeviceIdOrderByCreatedAtDesc(tenantId, deviceId).stream()
+                .map(DeviceTimelineItemResponse::from).toList();
     }
 
     public InventorySnapshotResponse latestInventory(UUID deviceId) {
