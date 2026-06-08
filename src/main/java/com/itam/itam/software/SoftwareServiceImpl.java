@@ -13,8 +13,12 @@ import com.itam.itam.software.dto.SoftwareCatalogItemResponse;
 import com.itam.itam.software.dto.SoftwareComplianceSummaryResponse;
 import com.itam.itam.software.dto.SoftwareLicenseEntitlementRequest;
 import com.itam.itam.software.dto.SoftwareLicenseEntitlementResponse;
+import com.itam.itam.software.dto.SoftwareSavingsProductResponse;
+import com.itam.itam.software.dto.SoftwareSavingsSummaryResponse;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -101,6 +105,42 @@ public class SoftwareServiceImpl implements SoftwareService {
                 expiringSoonCount,
                 products
         );
+    }
+
+    @Override
+    @Transactional
+    public SoftwareSavingsSummaryResponse savingsSummary() {
+        final List<SoftwareCatalogItemResponse> products = catalogItems(
+                TenantContext.requireTenantId()
+        );
+        final BigDecimal potentialSavings = products.stream()
+                .map(SoftwareCatalogItemResponse::potentialSavingsAmount)
+                .filter(value -> value != null).reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        final long overLicensedProducts = products.stream()
+                .filter(product -> product.overLicensedQuantity() > 0L).count();
+        return new SoftwareSavingsSummaryResponse(
+                potentialSavings,
+                0L,
+                overLicensedProducts,
+                0L,
+                BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
+                savingsCurrency(products)
+        );
+    }
+
+    @Override
+    @Transactional
+    public List<SoftwareSavingsProductResponse> savingsProducts() {
+        return catalogItems(TenantContext.requireTenantId()).stream()
+                .filter(
+                        product -> product.overLicensedQuantity() > 0L
+                                || product.potentialSavingsAmount().signum() > 0
+                )
+                .sorted(
+                        Comparator.comparing(SoftwareCatalogItemResponse::potentialSavingsAmount)
+                                .reversed()
+                ).map(SoftwareSavingsProductResponse::from).toList();
     }
 
     @Override
@@ -258,6 +298,14 @@ public class SoftwareServiceImpl implements SoftwareService {
                 .min(LocalDate::compareTo).orElse(null);
         final boolean expiringSoon = expiresSoon(nextExpiryOn, today) || entitlements.stream()
                 .anyMatch(entitlement -> renewalNoticeReached(entitlement, today));
+        final List<SoftwareLicenseEntitlement> activeEntitlements = entitlements.stream()
+                .filter(entitlement -> entitlementActive(entitlement, today)).toList();
+        final BigDecimal unitCost = averageUnitCost(activeEntitlements);
+        final String costCurrency = costCurrency(activeEntitlements);
+        final long overLicensedQuantity = Math.max(entitledQuantity - installedDevices, 0L);
+        final BigDecimal potentialSavings = unitCost
+                .multiply(BigDecimal.valueOf(overLicensedQuantity))
+                .setScale(2, RoundingMode.HALF_UP);
         return new SoftwareCatalogItemResponse(
                 product.getId(),
                 product.getPublisher(),
@@ -270,9 +318,74 @@ public class SoftwareServiceImpl implements SoftwareService {
                 status(discoveredInstalls, entitledQuantity),
                 expiringSoon,
                 nextExpiryOn,
+                unitCost,
+                costCurrency,
+                overLicensedQuantity,
+                potentialSavings,
+                recommendedAction(overLicensedQuantity, unitCost, expiringSoon),
                 discovery == null ? null : discovery.lastDiscoveredAt(),
                 discovery == null ? null : discovery.lastUsedAt()
         );
+    }
+
+    private boolean entitlementActive(
+            final SoftwareLicenseEntitlement entitlement,
+            final LocalDate today
+    ) {
+        return (entitlement.getStartsOn() == null || !entitlement.getStartsOn().isAfter(today))
+                && (entitlement.getExpiresOn() == null
+                        || !entitlement.getExpiresOn().isBefore(today));
+    }
+
+    private BigDecimal averageUnitCost(final List<SoftwareLicenseEntitlement> entitlements) {
+        final BigDecimal totalCost = entitlements.stream()
+                .map(SoftwareLicenseEntitlement::getCostAmount).filter(cost -> cost != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        final long totalQuantity = entitlements.stream()
+                .filter(entitlement -> entitlement.getCostAmount() != null)
+                .map(SoftwareLicenseEntitlement::getQuantity).filter(quantity -> quantity != null)
+                .mapToLong(Integer::longValue).sum();
+        if (totalCost.signum() == 0 || totalQuantity == 0L) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return totalCost.divide(BigDecimal.valueOf(totalQuantity), 2, RoundingMode.HALF_UP);
+    }
+
+    private String costCurrency(final List<SoftwareLicenseEntitlement> entitlements) {
+        final List<String> currencies = entitlements.stream()
+                .map(SoftwareLicenseEntitlement::getCostCurrency)
+                .filter(currency -> currency != null && !currency.isBlank()).distinct().toList();
+        if (currencies.isEmpty()) {
+            return null;
+        }
+        return currencies.size() == 1 ? currencies.getFirst() : "MIXED";
+    }
+
+    private String savingsCurrency(final List<SoftwareCatalogItemResponse> products) {
+        final List<String> currencies = products.stream()
+                .map(SoftwareCatalogItemResponse::costCurrency)
+                .filter(currency -> currency != null && !currency.isBlank()).distinct().toList();
+        if (currencies.isEmpty()) {
+            return null;
+        }
+        return currencies.size() == 1 ? currencies.getFirst() : "MIXED";
+    }
+
+    private String recommendedAction(
+            final long overLicensedQuantity,
+            final BigDecimal unitCost,
+            final boolean expiringSoon
+    ) {
+        if (overLicensedQuantity > 0L && unitCost.signum() > 0 && expiringSoon) {
+            return "Reduce renewal quantity";
+        }
+        if (overLicensedQuantity > 0L && unitCost.signum() > 0) {
+            return "Review excess licenses";
+        }
+        if (overLicensedQuantity > 0L) {
+            return "Add pricing to estimate savings";
+        }
+        return "Monitor usage";
     }
 
     private SoftwareComplianceStatus status(

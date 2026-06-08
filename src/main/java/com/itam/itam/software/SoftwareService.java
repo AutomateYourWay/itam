@@ -4,6 +4,8 @@ import com.itam.itam.software.dto.SoftwareCatalogItemResponse;
 import com.itam.itam.software.dto.SoftwareComplianceSummaryResponse;
 import com.itam.itam.software.dto.SoftwareLicenseEntitlementRequest;
 import com.itam.itam.software.dto.SoftwareLicenseEntitlementResponse;
+import com.itam.itam.software.dto.SoftwareSavingsProductResponse;
+import com.itam.itam.software.dto.SoftwareSavingsSummaryResponse;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,6 +15,10 @@ public interface SoftwareService {
     List<SoftwareCatalogItemResponse> catalog();
 
     SoftwareComplianceSummaryResponse complianceSummary();
+
+    SoftwareSavingsSummaryResponse savingsSummary();
+
+    List<SoftwareSavingsProductResponse> savingsProducts();
 
     List<SoftwareLicenseEntitlementResponse> listEntitlements();
 

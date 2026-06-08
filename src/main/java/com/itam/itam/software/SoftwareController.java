@@ -5,6 +5,8 @@ import com.itam.itam.software.dto.SoftwareCatalogItemResponse;
 import com.itam.itam.software.dto.SoftwareComplianceSummaryResponse;
 import com.itam.itam.software.dto.SoftwareLicenseEntitlementRequest;
 import com.itam.itam.software.dto.SoftwareLicenseEntitlementResponse;
+import com.itam.itam.software.dto.SoftwareSavingsProductResponse;
+import com.itam.itam.software.dto.SoftwareSavingsSummaryResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
@@ -38,6 +40,16 @@ public class SoftwareController {
     @GetMapping("/software/compliance")
     public ApiResponse<SoftwareComplianceSummaryResponse> complianceSummary() {
         return ApiResponse.success(softwareService.complianceSummary());
+    }
+
+    @GetMapping("/software/savings/summary")
+    public ApiResponse<SoftwareSavingsSummaryResponse> savingsSummary() {
+        return ApiResponse.success(softwareService.savingsSummary());
+    }
+
+    @GetMapping("/software/savings/products")
+    public ApiResponse<List<SoftwareSavingsProductResponse>> savingsProducts() {
+        return ApiResponse.success(softwareService.savingsProducts());
     }
 
     @GetMapping("/software-licenses")
